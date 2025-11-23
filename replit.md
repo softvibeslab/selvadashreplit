@@ -1,0 +1,146 @@
+# Selva Dentro - Dashboard de Operaciones
+
+## Overview
+A sophisticated real estate sales dashboard for Selva Dentro, a luxury sustainable development in Tulum, Mexico. The dashboard combines AI-powered lead analysis, broker gamification, real-time activity tracking, and CRM integration to optimize sales operations.
+
+## Purpose
+- Centralize commercial intelligence for real estate operations
+- Gamify broker performance with a points-based system
+- Analyze lead intent using AI to prioritize high-value prospects
+- Provide real-time visibility into team activities and sales pipeline
+- Generate personalized sales scripts using OpenAI
+
+## Current State (MVP Complete)
+✅ **Frontend**: Beautiful, fully functional UI with Tulum luxury design theme
+- Sidebar navigation (Dashboard, Leads, Brokers, Scripts, Calls, Reports)
+- System health monitor (GHL, n8n, Vapi, Local DB)
+- Interactive leaderboard with broker rankings
+- KPI cards (Points, Sales, Active Agents) with progress tracking
+- AI-powered leads table with intent scoring (color-coded)
+- Points breakdown donut chart (Recharts)
+- Real-time activity feed with WebSocket support
+- AI script generator modal for sales pitches
+
+✅ **Backend**: Complete API layer with all endpoints
+- Dashboard stats, leaderboard, activities, and breakdown
+- Leads management with AI script generation (OpenAI GPT-5)
+- System health checks
+- WebSocket server for real-time updates
+- In-memory database with seeded demo data (5 brokers, 7 leads, 47 activities)
+- MCP client for GoHighLevel CRM integration (placeholder with graceful fallback)
+
+✅ **Integrations**:
+- OpenAI via Replit AI Integrations (no API key required)
+- WebSocket for real-time activity feed
+- MCP Server placeholder (https://mcp-ghl-bice.vercel.app/sse)
+
+## Tech Stack
+- **Frontend**: React + TypeScript, Wouter (routing), TanStack Query, shadcn/ui, Tailwind CSS, Recharts, date-fns
+- **Backend**: Express.js, WebSocket (ws), OpenAI SDK
+- **Storage**: In-memory (MemStorage) with rich seed data
+- **Build**: Vite + Express on same port
+
+## Architecture
+```
+┌─────────────┐         ┌──────────────┐         ┌─────────────┐
+│   Client    │◄────────┤    Express   │◄────────┤  MemStorage │
+│   (React)   │         │   API Routes │         │   (Seed)    │
+└──────┬──────┘         └──────┬───────┘         └─────────────┘
+       │                       │
+       │                       │
+       ├───WebSocket───────────┤
+       │    /ws (Real-time)    │
+       │                       │
+       └───────────────────────┤
+                               ▼
+                      ┌────────────────┐
+                      │  OpenAI GPT-5  │
+                      │ (Script Gen)   │
+                      └────────────────┘
+```
+
+## Key Features
+
+### 1. Gamification System
+Points awarded for broker activities:
+- Zoom Broker: 1 pt
+- Zoom Inmobiliarias: 2 pts
+- Zoom Cliente: 3 pts
+- Visita Física Broker: 3 pts
+- Visita Física Cliente: 5 pts
+- Presentación Virtual: 10 pts
+- Apartado: 10 pts
+- Venta Propia: 10 pts
+- Venta Compartida: 5 pts
+
+### 2. AI Lead Scoring
+- Intent scoring: 0-100% with color coding
+  - Green (>80%): High intent
+  - Yellow (50-79%): Medium intent
+  - Red (<50%): Low intent
+- Sentiment analysis: positive, neutral, negative
+- AI-generated sales scripts personalized per lead
+
+### 3. Real-time Updates
+- WebSocket connection at `/ws`
+- Live activity feed updates
+- Auto-refresh on new broker activities
+
+### 4. System Health Monitoring
+- GoHighLevel (GHL) - CRM connection
+- n8n - Workflow automation
+- Vapi - Voice AI integration
+- Local DB - In-memory storage
+
+## Design Guidelines
+**Theme**: Tulum Luxury
+- **Primary**: Emerald-600 (Jungle Green) - Points, success states
+- **Accent**: Amber-500 (Earth Gold) - Achievements, rankings
+- **Base**: Clean white backgrounds with dark text (slate-900)
+- **Typography**: Inter font family
+- **Components**: shadcn/ui with consistent spacing (p-6 cards, gap-6 grids)
+
+## API Endpoints
+- `GET /api/dashboard/stats` - KPIs (points, sales, agents)
+- `GET /api/dashboard/leaderboard` - Ranked brokers
+- `GET /api/dashboard/breakdown` - Points by category
+- `GET /api/dashboard/activities` - Recent activities (limit 20)
+- `GET /api/leads` - All leads with AI scoring
+- `POST /api/leads/generate-script` - Generate AI sales script
+- `GET /api/system/health` - System status check
+
+## Seed Data
+**Brokers** (5):
+- Mafer González - 137 pts
+- Mariano Torres - 112 pts
+- Pablo Méndez - 102 pts
+- Jaquelite Ruiz - 69 pts
+- Raquel Sánchez - 63 pts
+
+**Leads** (7):
+- Carlos Rodríguez (Facebook, 92% intent, $350k budget)
+- Ana Martínez (Google, 85% intent, $420k budget)
+- Roberto Silva (Website, 78% intent, $280k budget)
+- Laura Gómez (Referral, 65% intent, $500k budget)
+- Diego Pérez (Facebook, 58% intent, $310k budget)
+- Sofia Hernández (Google, 45% intent, $390k budget)
+- Miguel Ángel Torres (Website, 32% intent, $270k budget)
+
+## Development Commands
+- `npm run dev` - Start development server (Vite + Express)
+- Workflow: "Start application" (auto-configured)
+
+## Recent Changes (November 23, 2025)
+- Complete MVP implementation with all features
+- Beautiful Tulum luxury design system
+- OpenAI integration for AI script generation
+- WebSocket real-time activity feed
+- In-memory database with comprehensive seed data
+
+## Next Phase (Future Enhancements)
+- Supabase PostgreSQL for persistence
+- Full Vapi AI browser-based softphone
+- n8n workflow visualization
+- Complete MCP GHL integration with EventSource
+- Financial reports module
+- Advanced analytics and projections
