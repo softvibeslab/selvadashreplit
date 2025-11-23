@@ -1,0 +1,89 @@
+Act as a Senior Frontend Architect and UI/UX Designer. Build a comprehensive Real Estate Sales Dashboard called "Selva Dentro".
+
+Tech Stack:
+
+Framework: Next.js 14 (App Router)
+
+Styling: Tailwind CSS
+
+Components: shadcn/ui (make sure to use Cards, Tables, Badges, Avatars, Progress bars)
+
+Icons: Lucide React
+
+Charts: Recharts
+
+State Management: Zustand (for gamification state)
+
+Backend Connection: MCP SDK (Model Context Protocol) client logic
+
+Context & Knowledge Base: This dashboard is for a luxury development in Tulum. It gamifies the sales process for brokers and uses AI to analyze lead intention. I have an existing MCP server deployed at https://mcp-ghl-bice.vercel.app/sse that provides CRM data.
+
+Core Requirements (Please implement these views):
+
+Global Layout:
+
+Sidebar navigation: Dashboard, Leads, Brokers, Scripts, Calls, Reports.
+
+Top Header: Connection Status indicator (Ping 4 services: GHL, n8n, Vapi, Local DB). Show "System Health: 4/4" in green if active.
+
+Dashboard Home (The Leaderboard):
+
+KPI Cards: Total Points (483), Sales (6), Active Agents (5).
+
+Leaderboard Module: A ranked list of brokers.
+
+Logic: Sort by total_points.
+
+Data Mock: Mafer (137 pts), Mariano (112 pts), Pablo (102 pts), Jaquelite (69 pts), Raquel (63 pts).
+
+Gamification Point System (Implement this logic in a utility function):
+
+Zoom Broker: 1 pt
+
+Zoom Client: 3 pts
+
+Physical Visit Client: 5 pts (High Value)
+
+Reserve/Apartado: 10 pts
+
+Sale (Own): 10 pts
+
+Activity Feed: A real-time ticker showing "Mafer earned +5 pts for Physical Visit".
+
+Leads Module (AI Powered):
+
+Display a table of leads.
+
+Columns: Name, Source (FB/Google), Status (Tags), Budget, and AI Intent.
+
+AI Intent Visual: A progress bar representing probability of purchase (e.g., "90% Intent"). Color code it: Green (>80%), Yellow (50-79%), Red (<50%).
+
+Action Button: "View AI Script" (Opens a modal with a generated sales script).
+
+MCP Integration Layer (Crucial):
+
+Create a file lib/mcp-client.ts.
+
+Setup a basic connection using EventSource to https://mcp-ghl-bice.vercel.app/sse.
+
+For now, if the connection fails, fallback gracefully to the Mock Data so the UI effectively demonstrates the design.
+
+Design Language:
+
+Theme: "Tulum Luxury". Use a clean, white background with dark text (slate-900) and accents in "Jungle Green" (emerald-600) and "Earth Gold" (amber-500) for the points/rewards.
+
+Typography: Sans-serif, clean (Inter or similar).
+
+Execution Plan:
+
+Scaffold the Next.js app with the sidebar layout.
+
+Create the Broker and Lead TypeScript interfaces.
+
+Implement the PointCalculator logic.
+
+Build the UI components with mock data derived from the "Selva Dentro" analysis.
+
+Add the MCP connection logic.
+
+Start by generating the project structure and the Main Dashboard view.
