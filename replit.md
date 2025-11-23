@@ -10,53 +10,72 @@ A sophisticated real estate sales dashboard for Selva Dentro, a luxury sustainab
 - Provide real-time visibility into team activities and sales pipeline
 - Generate personalized sales scripts using OpenAI
 
-## Current State (MVP Complete)
+## Current State (Database + GHL Integration Phase)
 ✅ **Frontend**: Beautiful, fully functional UI with Tulum luxury design theme
 - Sidebar navigation (Dashboard, Leads, Brokers, Scripts, Calls, Reports)
-- System health monitor (GHL, n8n, Vapi, Local DB)
+- System health monitor (GHL, n8n, Vapi, Local DB) - **LIVE STATUS**
 - Interactive leaderboard with broker rankings
 - KPI cards (Points, Sales, Active Agents) with progress tracking
 - AI-powered leads table with intent scoring (color-coded)
-- Points breakdown donut chart (Recharts)
+- Points breakdown donut chart (Recharts) - **BUG FIXED**
 - Real-time activity feed with WebSocket support
 - AI script generator modal for sales pitches
+- **NEW**: GHL sync button with loading states and last sync timestamp
 
-✅ **Backend**: Complete API layer with all endpoints
+✅ **Backend**: Complete API layer with PostgreSQL persistence
 - Dashboard stats, leaderboard, activities, and breakdown
 - Leads management with AI script generation (OpenAI GPT-5)
-- System health checks
+- System health checks with real GHL connection status
 - WebSocket server for real-time updates
-- In-memory database with seeded demo data (5 brokers, 7 leads, 47 activities)
-- MCP client for GoHighLevel CRM integration (placeholder with graceful fallback)
+- **NEW**: PostgreSQL database with Drizzle ORM
+- **NEW**: Automatic database seeding on first run
+- **NEW**: GHL MCP client with JSON-RPC 2.0 protocol (21 tools available)
+- **NEW**: Bidirectional sync service (GHL ↔ Database)
+- **NEW**: Sync API endpoints (/api/ghl/sync, /api/ghl/sync/status)
 
 ✅ **Integrations**:
 - OpenAI via Replit AI Integrations (no API key required)
 - WebSocket for real-time activity feed
-- MCP Server placeholder (https://mcp-ghl-bice.vercel.app/sse)
+- **NEW**: PostgreSQL database (persistent storage)
+- **NEW**: GoHighLevel MCP client (infrastructure ready)
+
+⚠️ **Known Limitation**:
+- GHL MCP server returns Server-Sent Events (SSE) format
+- SSE parser implementation required for real GHL data flow
+- Infrastructure is complete and ready for SSE layer
 
 ## Tech Stack
 - **Frontend**: React + TypeScript, Wouter (routing), TanStack Query, shadcn/ui, Tailwind CSS, Recharts, date-fns
-- **Backend**: Express.js, WebSocket (ws), OpenAI SDK
-- **Storage**: In-memory (MemStorage) with rich seed data
+- **Backend**: Express.js, WebSocket (ws), OpenAI SDK, Drizzle ORM
+- **Database**: PostgreSQL (via Neon, persistent storage)
+- **CRM Integration**: GoHighLevel MCP (JSON-RPC 2.0)
 - **Build**: Vite + Express on same port
 
 ## Architecture
 ```
-┌─────────────┐         ┌──────────────┐         ┌─────────────┐
-│   Client    │◄────────┤    Express   │◄────────┤  MemStorage │
-│   (React)   │         │   API Routes │         │   (Seed)    │
-└──────┬──────┘         └──────┬───────┘         └─────────────┘
+┌─────────────┐         ┌──────────────┐         ┌─────────────────┐
+│   Client    │◄────────┤    Express   │◄────────┤   PostgreSQL    │
+│   (React)   │         │   API Routes │         │  (Drizzle ORM)  │
+└──────┬──────┘         └──────┬───────┘         └─────────────────┘
        │                       │
        │                       │
        ├───WebSocket───────────┤
        │    /ws (Real-time)    │
        │                       │
-       └───────────────────────┤
-                               ▼
-                      ┌────────────────┐
-                      │  OpenAI GPT-5  │
-                      │ (Script Gen)   │
-                      └────────────────┘
+       │                       ├──────────────┐
+       │                       │              │
+       │                       ▼              ▼
+       │              ┌────────────────┐  ┌────────────────┐
+       │              │  OpenAI GPT-5  │  │   GHL MCP      │
+       │              │ (Script Gen)   │  │  Sync Service  │
+       │              └────────────────┘  └────────┬───────┘
+       │                                           │
+       └───────────────────────────────────────────┤
+                                                   ▼
+                                          ┌────────────────┐
+                                          │  GoHighLevel   │
+                                          │   CRM (SSE)    │
+                                          └────────────────┘
 ```
 
 ## Key Features
@@ -101,13 +120,22 @@ Points awarded for broker activities:
 - **Components**: shadcn/ui with consistent spacing (p-6 cards, gap-6 grids)
 
 ## API Endpoints
+**Dashboard:**
 - `GET /api/dashboard/stats` - KPIs (points, sales, agents)
 - `GET /api/dashboard/leaderboard` - Ranked brokers
-- `GET /api/dashboard/breakdown` - Points by category
+- `GET /api/dashboard/breakdown` - Points by category (presentations, apartados, ventas)
 - `GET /api/dashboard/activities` - Recent activities (limit 20)
+
+**Leads:**
 - `GET /api/leads` - All leads with AI scoring
 - `POST /api/leads/generate-script` - Generate AI sales script
-- `GET /api/system/health` - System status check
+
+**System:**
+- `GET /api/system/health` - System status check (GHL, n8n, Vapi, Local DB)
+
+**GHL Sync (NEW):**
+- `GET /api/ghl/sync/status` - Get sync status (isSyncing, lastSyncTime, isConnected)
+- `POST /api/ghl/sync` - Trigger manual GHL sync
 
 ## Seed Data
 **Brokers** (5):
@@ -130,17 +158,34 @@ Points awarded for broker activities:
 - `npm run dev` - Start development server (Vite + Express)
 - Workflow: "Start application" (auto-configured)
 
-## Recent Changes (November 23, 2025)
-- Complete MVP implementation with all features
-- Beautiful Tulum luxury design system
-- OpenAI integration for AI script generation
-- WebSocket real-time activity feed
-- In-memory database with comprehensive seed data
+## Recent Changes (November 23, 2025 - Latest Update)
 
-## Next Phase (Future Enhancements)
-- Supabase PostgreSQL for persistence
-- Full Vapi AI browser-based softphone
-- n8n workflow visualization
-- Complete MCP GHL integration with EventSource
-- Financial reports module
-- Advanced analytics and projections
+### Database Migration ✅
+- Migrated from in-memory storage to PostgreSQL with Drizzle ORM
+- Created tables: brokers, leads, activities
+- Implemented DatabaseStorage class with full CRUD operations
+- Auto-seeding on first run (5 brokers, 7 leads, ~40 activities)
+- **BUG FIX**: Aligned activity types to snake_case format (presentacion_virtual, apartado, venta_propia, etc.) - breakdown chart now working correctly
+
+### GoHighLevel Integration 🔄
+- **Infrastructure Complete**: Comprehensive GHL MCP client with JSON-RPC 2.0 protocol
+- **21 Tools Available**: Contacts, opportunities, conversations, calendar, payments, workflows, etc.
+- **Sync Service**: Bidirectional mapping ready (Contacts→Leads, Opportunities→Sales, Calendar→Activities)
+- **Dashboard UI**: Sync button with loading states, last sync timestamp, live GHL status badge
+- **System Health**: Real-time connection monitoring with query invalidation
+- **LIMITATION**: MCP server returns SSE format - requires SSE parser for real data flow
+
+### Testing ✅
+- End-to-end tests passing for all dashboard components
+- KPI cards showing accurate data (151 points, 7 sales, 5 agents)
+- Breakdown chart verified (presentations:2, apartados:2, ventas:working)
+- Sync button functional with proper loading states and toast notifications
+- SystemHealth widget refreshes correctly after sync attempts
+
+## Next Phase (Immediate Priority)
+1. **SSE Parser Implementation** (CRITICAL) - Enables real GHL data synchronization
+2. Full Vapi AI browser-based softphone
+3. n8n workflow visualization
+4. Financial reports module
+5. Advanced analytics and projections
+6. Broker profile management with daily plans
