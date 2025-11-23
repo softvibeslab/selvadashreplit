@@ -83,3 +83,52 @@ export interface PointsBreakdown {
   apartados: number;
   ventas: number;
 }
+
+// Daily Plans Schema - Broker daily planning and goals
+export const dailyPlans = pgTable("daily_plans", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  brokerId: varchar("broker_id").notNull(),
+  date: timestamp("date").notNull(),
+  goals: text("goals").notNull(),
+  tasks: text("tasks").notNull(), // JSON array stored as text
+  completed: integer("completed").notNull().default(0),
+  total: integer("total").notNull().default(0),
+  notes: text("notes"),
+  createdAt: timestamp("created_at").notNull().default(sql`now()`),
+});
+
+export const insertDailyPlanSchema = createInsertSchema(dailyPlans).omit({ id: true, createdAt: true });
+export type InsertDailyPlan = z.infer<typeof insertDailyPlanSchema>;
+export type DailyPlan = typeof dailyPlans.$inferSelect;
+
+// Saved Scripts Schema - AI generated sales scripts
+export const savedScripts = pgTable("saved_scripts", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  leadId: varchar("lead_id").notNull(),
+  leadName: text("lead_name").notNull(),
+  content: text("content").notNull(),
+  generatedBy: varchar("generated_by"),
+  createdAt: timestamp("created_at").notNull().default(sql`now()`),
+});
+
+export const insertSavedScriptSchema = createInsertSchema(savedScripts).omit({ id: true, createdAt: true });
+export type InsertSavedScript = z.infer<typeof insertSavedScriptSchema>;
+export type SavedScript = typeof savedScripts.$inferSelect;
+
+// Call History Schema - Track all broker calls
+export const callHistory = pgTable("call_history", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  brokerId: varchar("broker_id").notNull(),
+  leadId: varchar("lead_id"),
+  leadName: text("lead_name"),
+  duration: integer("duration"), // in seconds
+  status: text("status").notNull(), // completed, missed, scheduled
+  recordingUrl: text("recording_url"),
+  transcription: text("transcription"),
+  vapiCallId: text("vapi_call_id"),
+  createdAt: timestamp("created_at").notNull().default(sql`now()`),
+});
+
+export const insertCallHistorySchema = createInsertSchema(callHistory).omit({ id: true, createdAt: true });
+export type InsertCallHistory = z.infer<typeof insertCallHistorySchema>;
+export type CallHistory = typeof callHistory.$inferSelect;
