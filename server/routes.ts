@@ -6,10 +6,14 @@ import { generateSalesScript } from "./lib/openai";
 import { ghlClient } from "./lib/mcp-client";
 import { ghlSyncService } from "./lib/ghl-sync";
 import { seedDatabase } from "./lib/seed";
+import { authMiddleware, requireAuth, createSession, destroySession, getSession } from "./lib/auth";
 import type { DashboardStats, LeaderboardEntry, PointsBreakdown, SystemHealth, Broker } from "@shared/schema";
 
 export async function registerRoutes(app: Express): Promise<Server> {
   const httpServer = createServer(app);
+
+  // Apply auth middleware
+  app.use(authMiddleware);
 
   // Seed database with initial data
   seedDatabase().catch(console.error);
@@ -27,29 +31,96 @@ export async function registerRoutes(app: Express): Promise<Server> {
       .catch(console.error);
   }
 
+  // Auth Routes
+  app.post("/api/auth/login", async (req, res) => {
+    try {
+      const { email, password } = req.body;
+      
+      if (!email) {
+        return res.status(400).json({ error: "Email is required" });
+      }
+
+      // Demo authentication: password for admin/broker
+      const isAdmin = email === "admin@selvadentrotulum.com" && password === "admin123";
+      const isBroker = email === "mmolina@selvadentrotulum.com" && password === "broker123";
+
+      if (!isAdmin && !isBroker) {
+        return res.status(401).json({ error: "Invalid credentials" });
+      }
+
+      const user = await storage.getUserByEmail(email);
+      if (!user) {
+        return res.status(401).json({ error: "User not found" });
+      }
+
+      const sessionId = createSession({
+        id: user.id,
+        email: user.email,
+        name: user.name,
+        role: user.role as "admin" | "broker",
+        brokerId: user.brokerId || undefined,
+      });
+
+      res.setHeader("Set-Cookie", `sessionId=${sessionId}; Path=/; HttpOnly; SameSite=Lax; Max-Age=604800`);
+      res.json({ success: true, user });
+    } catch (error) {
+      console.error("Error logging in:", error);
+      res.status(500).json({ error: "Failed to login" });
+    }
+  });
+
+  app.post("/api/auth/logout", (req, res) => {
+    try {
+      const cookie = req.headers.cookie || "";
+      const sessionMatch = cookie.match(/sessionId=([^;]+)/);
+      const sessionId = sessionMatch ? sessionMatch[1] : null;
+
+      if (sessionId) {
+        destroySession(sessionId);
+      }
+
+      res.setHeader("Set-Cookie", "sessionId=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0");
+      res.json({ success: true });
+    } catch (error) {
+      console.error("Error logging out:", error);
+      res.status(500).json({ error: "Failed to logout" });
+    }
+  });
+
+  app.get("/api/auth/me", requireAuth, (req, res) => {
+    res.json(req.sessionUser || null);
+  });
+
   // Dashboard Stats Endpoint
-  app.get("/api/dashboard/stats", async (req, res) => {
+  app.get("/api/dashboard/stats", requireAuth, async (req, res) => {
     try {
       const brokers = await storage.getAllBrokers();
-      const activities = await storage.getAllActivities();
+      let activities = await storage.getAllActivities();
+
+      // Filter activities based on user role
+      if (req.sessionUser?.role === "broker" && req.sessionUser?.brokerId) {
+        activities = activities.filter(a => a.brokerId === req.sessionUser?.brokerId);
+      }
       
       const totalPoints = activities.reduce((sum, act) => sum + act.pointsAwarded, 0);
-      const pointsGoal = brokers.reduce((sum, broker) => sum + broker.monthlyGoalPoints, 0);
+      const pointsGoal = req.sessionUser?.role === "broker" 
+        ? (brokers.find(b => b.id === req.sessionUser?.brokerId)?.monthlyGoalPoints || 270)
+        : brokers.reduce((sum, broker) => sum + broker.monthlyGoalPoints, 0);
       
       // Count sales and apartados
       const salesCount = activities.filter(a => 
         a.activityType === "venta_propia" || a.activityType === "venta_compartida"
       ).length;
       
-      const activeAgents = brokers.filter(b => b.status === "active").length;
+      const activeAgents = req.sessionUser?.role === "broker" ? 1 : brokers.filter(b => b.status === "active").length;
 
       const stats: DashboardStats = {
         totalPoints,
         pointsGoal,
         totalSales: salesCount,
-        salesGoal: 6,
+        salesGoal: req.sessionUser?.role === "broker" ? 1 : 6,
         activeAgents,
-        agentsGoal: brokers.length,
+        agentsGoal: req.sessionUser?.role === "broker" ? 1 : brokers.length,
       };
 
       res.json(stats);
@@ -60,7 +131,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
   });
 
   // Leaderboard Endpoint
-  app.get("/api/dashboard/leaderboard", async (req, res) => {
+  app.get("/api/dashboard/leaderboard", requireAuth, async (req, res) => {
     try {
       const brokers = await storage.getAllBrokers();
       const activities = await storage.getAllActivities();
@@ -93,9 +164,14 @@ export async function registerRoutes(app: Express): Promise<Server> {
   });
 
   // Points Breakdown Endpoint
-  app.get("/api/dashboard/breakdown", async (req, res) => {
+  app.get("/api/dashboard/breakdown", requireAuth, async (req, res) => {
     try {
-      const activities = await storage.getAllActivities();
+      let activities = await storage.getAllActivities();
+
+      // Filter activities based on user role
+      if (req.sessionUser?.role === "broker" && req.sessionUser?.brokerId) {
+        activities = activities.filter(a => a.brokerId === req.sessionUser?.brokerId);
+      }
 
       const breakdown: PointsBreakdown = {
         presentations: activities.filter(a => a.activityType === "presentacion_virtual").length,
@@ -113,9 +189,15 @@ export async function registerRoutes(app: Express): Promise<Server> {
   });
 
   // Recent Activities Endpoint
-  app.get("/api/dashboard/activities", async (req, res) => {
+  app.get("/api/dashboard/activities", requireAuth, async (req, res) => {
     try {
-      const activities = await storage.getAllActivities(20);
+      let activities = await storage.getAllActivities(20);
+      
+      // Filter activities based on user role
+      if (req.sessionUser?.role === "broker" && req.sessionUser?.brokerId) {
+        activities = activities.filter(a => a.brokerId === req.sessionUser?.brokerId);
+      }
+
       const brokers = await storage.getAllBrokers();
       const brokerMap = new Map(brokers.map(b => [b.id, b]));
 
@@ -132,9 +214,14 @@ export async function registerRoutes(app: Express): Promise<Server> {
   });
 
   // Leads Endpoint
-  app.get("/api/leads", async (req, res) => {
+  app.get("/api/leads", requireAuth, async (req, res) => {
     try {
-      const leads = await storage.getAllLeads();
+      let leads = await storage.getAllLeads();
+      
+      // Filter leads based on user role
+      if (req.sessionUser?.role === "broker" && req.sessionUser?.brokerId) {
+        leads = leads.filter(l => l.assignedTo === req.sessionUser?.brokerId);
+      }
       res.json(leads);
     } catch (error) {
       console.error("Error getting leads:", error);

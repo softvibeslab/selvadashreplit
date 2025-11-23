@@ -1,4 +1,4 @@
-import { Switch, Route } from "wouter";
+import { Switch, Route, useLocation } from "wouter";
 import { queryClient } from "./lib/queryClient";
 import { QueryClientProvider } from "@tanstack/react-query";
 import { Toaster } from "@/components/ui/toaster";
@@ -7,14 +7,16 @@ import { SidebarProvider, SidebarTrigger } from "@/components/ui/sidebar";
 import { AppSidebar } from "@/components/app-sidebar";
 import { SystemHealthIndicator } from "@/components/system-health";
 import { useQuery } from "@tanstack/react-query";
-import type { SystemHealth } from "@shared/schema";
+import type { SystemHealth, SessionUser } from "@shared/schema";
 import Dashboard from "@/pages/dashboard";
 import Leads from "@/pages/leads";
 import Brokers from "@/pages/brokers";
 import Scripts from "@/pages/scripts";
 import Calls from "@/pages/calls";
 import Reports from "@/pages/reports";
+import Login from "@/pages/login";
 import NotFound from "@/pages/not-found";
+import { useEffect, useState } from "react";
 
 function Router() {
   return (
@@ -25,6 +27,7 @@ function Router() {
       <Route path="/scripts" component={Scripts} />
       <Route path="/calls" component={Calls} />
       <Route path="/reports" component={Reports} />
+      <Route path="/login" component={Login} />
       <Route component={NotFound} />
     </Switch>
   );
@@ -36,12 +39,21 @@ function AppContent() {
     refetchInterval: 30000,
   });
 
+  const { data: user } = useQuery<SessionUser>({
+    queryKey: ["/api/auth/me"],
+  });
+
   const defaultHealth: SystemHealth = {
     ghl: false,
     n8n: false,
     vapi: false,
     localDb: true,
     lastUpdate: new Date(),
+  };
+
+  const handleLogout = async () => {
+    await fetch("/api/auth/logout", { method: "POST" });
+    window.location.href = "/login";
   };
 
   return (
@@ -53,13 +65,25 @@ function AppContent() {
             <SidebarTrigger data-testid="button-sidebar-toggle" />
             {health && <SystemHealthIndicator health={health} />}
           </div>
-          <div className="text-xs text-muted-foreground" data-testid="last-update">
-            Última actualización: {new Date().toLocaleDateString("es-MX", {
-              day: "numeric",
-              month: "long",
-              hour: "2-digit",
-              minute: "2-digit",
-            })}
+          <div className="flex items-center gap-4">
+            <div className="text-xs text-muted-foreground text-right">
+              {user && <p>{user.name} ({user.role})</p>}
+              <div data-testid="last-update">
+                {new Date().toLocaleDateString("es-MX", {
+                  day: "numeric",
+                  month: "long",
+                  hour: "2-digit",
+                  minute: "2-digit",
+                })}
+              </div>
+            </div>
+            <button
+              onClick={handleLogout}
+              className="px-3 py-1 text-xs bg-destructive text-destructive-foreground rounded hover-elevate"
+              data-testid="button-logout"
+            >
+              Logout
+            </button>
           </div>
         </header>
         <main className="flex-1 overflow-auto bg-background">
@@ -68,6 +92,30 @@ function AppContent() {
       </div>
     </div>
   );
+}
+
+function ProtectedRouter() {
+  const [, setLocation] = useLocation();
+  const [loading, setLoading] = useState(true);
+  const { data: user } = useQuery<SessionUser>({
+    queryKey: ["/api/auth/me"],
+  });
+
+  useEffect(() => {
+    if (!loading && !user) {
+      setLocation("/login");
+    }
+  }, [loading, user, setLocation]);
+
+  useEffect(() => {
+    setLoading(false);
+  }, []);
+
+  if (loading || !user) {
+    return null;
+  }
+
+  return <AppContent />;
 }
 
 function App() {
@@ -80,7 +128,7 @@ function App() {
     <QueryClientProvider client={queryClient}>
       <TooltipProvider>
         <SidebarProvider style={sidebarStyle as React.CSSProperties}>
-          <AppContent />
+          <ProtectedRouter />
         </SidebarProvider>
         <Toaster />
       </TooltipProvider>

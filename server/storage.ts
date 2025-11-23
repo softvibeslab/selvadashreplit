@@ -5,9 +5,12 @@ import {
   type InsertLead,
   type Activity,
   type InsertActivity,
+  type User,
+  type InsertUser,
   brokers,
   leads,
   activities,
+  users,
 } from "@shared/schema";
 import { randomUUID } from "crypto";
 import { db } from "./db";
@@ -29,17 +32,23 @@ export interface IStorage {
   getActivitiesByBroker(brokerId: string): Promise<Activity[]>;
   getAllActivities(limit?: number): Promise<Activity[]>;
   createActivity(activity: InsertActivity): Promise<Activity>;
+
+  // User operations
+  getUserByEmail(email: string): Promise<User | undefined>;
+  createUser(user: InsertUser): Promise<User>;
 }
 
 export class MemStorage implements IStorage {
   private brokers: Map<string, Broker>;
   private leads: Map<string, Lead>;
   private activities: Map<string, Activity>;
+  private users: Map<string, User>;
 
   constructor() {
     this.brokers = new Map();
     this.leads = new Map();
     this.activities = new Map();
+    this.users = new Map();
     this.seedData();
   }
 
@@ -130,6 +139,28 @@ export class MemStorage implements IStorage {
     };
     this.activities.set(id, activity);
     return activity;
+  }
+
+  // User operations
+  async getUserByEmail(email: string): Promise<User | undefined> {
+    for (const user of this.users.values()) {
+      if (user.email === email) return user;
+    }
+    return undefined;
+  }
+
+  async createUser(insertUser: InsertUser): Promise<User> {
+    const id = randomUUID();
+    const user: User = {
+      ...insertUser,
+      id,
+      createdAt: new Date(),
+      brokerId: insertUser.brokerId || null,
+      ghlId: insertUser.ghlId || null,
+      ghlType: insertUser.ghlType || null,
+    };
+    this.users.set(id, user);
+    return user;
   }
 
   // Seed initial data
@@ -333,6 +364,17 @@ export class DatabaseStorage implements IStorage {
   async createActivity(insertActivity: InsertActivity): Promise<Activity> {
     const [activity] = await db.insert(activities).values(insertActivity).returning();
     return activity;
+  }
+
+  // User operations
+  async getUserByEmail(email: string): Promise<User | undefined> {
+    const [user] = await db.select().from(users).where(eq(users.email, email));
+    return user || undefined;
+  }
+
+  async createUser(insertUser: InsertUser): Promise<User> {
+    const [user] = await db.insert(users).values(insertUser).returning();
+    return user;
   }
 }
 

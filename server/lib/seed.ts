@@ -1,6 +1,8 @@
 // Database seeding for initial data
 import { storage } from "../storage";
 
+let usersSeedDone = false;
+
 function calculateActivityPoints(activityType: string): number {
   const points: Record<string, number> = {
     "zoom_broker": 1,
@@ -19,6 +21,38 @@ function calculateActivityPoints(activityType: string): number {
 export async function seedDatabase() {
   try {
     console.log("[Seed] Checking if database needs seeding...");
+
+    // Check if users already exist
+    if (!usersSeedDone) {
+      try {
+        const adminExists = await storage.getUserByEmail("admin@selvadentrotulum.com");
+        const brokerExists = await storage.getUserByEmail("mmolina@selvadentrotulum.com");
+        
+        if (!adminExists) {
+          await storage.createUser({
+            email: "admin@selvadentrotulum.com",
+            name: "Admin",
+            role: "admin",
+          });
+          console.log("[Seed] Created admin user");
+        }
+        
+        if (!brokerExists) {
+          await storage.createUser({
+            email: "mmolina@selvadentrotulum.com",
+            name: "Mariano Molina",
+            role: "broker",
+            ghlId: "NbVUWwCOFUA5phlcZpGm",
+            ghlType: "ACCOUNT-USER",
+          });
+          console.log("[Seed] Created broker user (Mariano Molina)");
+        }
+        
+        usersSeedDone = true;
+      } catch (error) {
+        console.error("[Seed] Error seeding users:", error);
+      }
+    }
 
     // Check if brokers already exist
     const existingBrokers = await storage.getAllBrokers();
