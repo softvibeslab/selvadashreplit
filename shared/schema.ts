@@ -3,13 +3,32 @@ import { pgTable, text, varchar, integer, timestamp, real } from "drizzle-orm/pg
 import { createInsertSchema } from "drizzle-zod";
 import { z } from "zod";
 
+// User Schema - Authentication and role management
+export const users = pgTable("users", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  email: text("email").notNull().unique(),
+  name: text("name").notNull(),
+  role: text("role").notNull().default("broker"), // "admin" | "broker"
+  brokerId: varchar("broker_id"), // Reference to broker profile, null for admins
+  ghlId: text("ghl_id"), // GoHighLevel contact ID
+  ghlType: text("ghl_type"), // GHL account type
+  createdAt: timestamp("created_at").notNull().default(sql`now()`),
+});
+
+export const insertUserSchema = createInsertSchema(users).omit({ id: true, createdAt: true });
+export type InsertUser = z.infer<typeof insertUserSchema>;
+export type User = typeof users.$inferSelect;
+
 // Broker Schema - Represents sales agents
 export const brokers = pgTable("brokers", {
   id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
   name: text("name").notNull(),
+  email: text("email"),
   avatarUrl: text("avatar_url"),
   status: text("status").notNull().default("active"),
   monthlyGoalPoints: integer("monthly_goal_points").notNull().default(270),
+  ghlId: text("ghl_id"),
+  ghlType: text("ghl_type"),
 });
 
 export const insertBrokerSchema = createInsertSchema(brokers).omit({ id: true });
@@ -50,6 +69,15 @@ export const leads = pgTable("leads", {
 export const insertLeadSchema = createInsertSchema(leads).omit({ id: true, createdAt: true, updatedAt: true });
 export type InsertLead = z.infer<typeof insertLeadSchema>;
 export type Lead = typeof leads.$inferSelect;
+
+// Session Type
+export interface SessionUser {
+  id: string;
+  email: string;
+  name: string;
+  role: "admin" | "broker";
+  brokerId?: string;
+}
 
 // System Health Types
 export interface SystemHealth {
