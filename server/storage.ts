@@ -5,8 +5,13 @@ import {
   type InsertLead,
   type Activity,
   type InsertActivity,
+  brokers,
+  leads,
+  activities,
 } from "@shared/schema";
 import { randomUUID } from "crypto";
+import { db } from "./db";
+import { eq, desc } from "drizzle-orm";
 
 export interface IStorage {
   // Broker operations
@@ -49,7 +54,13 @@ export class MemStorage implements IStorage {
 
   async createBroker(insertBroker: InsertBroker): Promise<Broker> {
     const id = randomUUID();
-    const broker: Broker = { ...insertBroker, id };
+    const broker: Broker = { 
+      ...insertBroker,
+      id,
+      avatarUrl: insertBroker.avatarUrl || null,
+      status: insertBroker.status || "active",
+      monthlyGoalPoints: insertBroker.monthlyGoalPoints || 270,
+    };
     this.brokers.set(id, broker);
     return broker;
   }
@@ -67,8 +78,15 @@ export class MemStorage implements IStorage {
     const id = randomUUID();
     const now = new Date();
     const lead: Lead = { 
-      ...insertLead, 
+      ...insertLead,
       id,
+      email: insertLead.email || null,
+      phone: insertLead.phone || null,
+      status: insertLead.status || "new",
+      budget: insertLead.budget || null,
+      aiIntent: insertLead.aiIntent || null,
+      aiSentiment: insertLead.aiSentiment || null,
+      assignedTo: insertLead.assignedTo || null,
       createdAt: now,
       updatedAt: now,
     };
@@ -107,6 +125,7 @@ export class MemStorage implements IStorage {
     const activity: Activity = {
       ...insertActivity,
       id,
+      leadId: insertActivity.leadId || null,
       createdAt: new Date(),
     };
     this.activities.set(id, activity);
@@ -253,4 +272,68 @@ export class MemStorage implements IStorage {
   }
 }
 
-export const storage = new MemStorage();
+// Database Storage using PostgreSQL
+export class DatabaseStorage implements IStorage {
+  // Broker operations
+  async getBroker(id: string): Promise<Broker | undefined> {
+    const [broker] = await db.select().from(brokers).where(eq(brokers.id, id));
+    return broker || undefined;
+  }
+
+  async getAllBrokers(): Promise<Broker[]> {
+    return await db.select().from(brokers);
+  }
+
+  async createBroker(insertBroker: InsertBroker): Promise<Broker> {
+    const [broker] = await db.insert(brokers).values(insertBroker).returning();
+    return broker;
+  }
+
+  // Lead operations
+  async getLead(id: string): Promise<Lead | undefined> {
+    const [lead] = await db.select().from(leads).where(eq(leads.id, id));
+    return lead || undefined;
+  }
+
+  async getAllLeads(): Promise<Lead[]> {
+    return await db.select().from(leads).orderBy(desc(leads.createdAt));
+  }
+
+  async createLead(insertLead: InsertLead): Promise<Lead> {
+    const [lead] = await db.insert(leads).values(insertLead).returning();
+    return lead;
+  }
+
+  async updateLead(id: string, updates: Partial<InsertLead>): Promise<Lead | undefined> {
+    const [updated] = await db
+      .update(leads)
+      .set({ ...updates, updatedAt: new Date() })
+      .where(eq(leads.id, id))
+      .returning();
+    return updated || undefined;
+  }
+
+  // Activity operations
+  async getActivitiesByBroker(brokerId: string): Promise<Activity[]> {
+    return await db
+      .select()
+      .from(activities)
+      .where(eq(activities.brokerId, brokerId))
+      .orderBy(desc(activities.createdAt));
+  }
+
+  async getAllActivities(limit?: number): Promise<Activity[]> {
+    const query = db.select().from(activities).orderBy(desc(activities.createdAt));
+    if (limit) {
+      return await query.limit(limit);
+    }
+    return await query;
+  }
+
+  async createActivity(insertActivity: InsertActivity): Promise<Activity> {
+    const [activity] = await db.insert(activities).values(insertActivity).returning();
+    return activity;
+  }
+}
+
+export const storage = new DatabaseStorage();

@@ -3,14 +3,29 @@ import { createServer, type Server } from "http";
 import { WebSocketServer, WebSocket } from "ws";
 import { storage } from "./storage";
 import { generateSalesScript } from "./lib/openai";
-import { mcpClient } from "./lib/mcp-client";
+import { ghlClient } from "./lib/mcp-client";
+import { ghlSyncService } from "./lib/ghl-sync";
+import { seedDatabase } from "./lib/seed";
 import type { DashboardStats, LeaderboardEntry, PointsBreakdown, SystemHealth, Broker } from "@shared/schema";
 
 export async function registerRoutes(app: Express): Promise<Server> {
   const httpServer = createServer(app);
 
-  // Initialize MCP client
-  mcpClient.connect().catch(console.error);
+  // Seed database with initial data
+  seedDatabase().catch(console.error);
+
+  // Initialize GHL client and perform initial sync
+  if (ghlClient) {
+    ghlClient.connect()
+      .then(() => {
+        console.log("[Server] Performing initial GHL sync...");
+        return ghlSyncService.syncAll();
+      })
+      .then(result => {
+        console.log(`[Server] Initial sync complete: ${result.contactsSynced} contacts, ${result.opportunitiesSynced} opportunities`);
+      })
+      .catch(console.error);
+  }
 
   // Dashboard Stats Endpoint
   app.get("/api/dashboard/stats", async (req, res) => {
@@ -156,11 +171,40 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
+  // GHL Sync Status Endpoint
+  app.get("/api/ghl/sync/status", async (req, res) => {
+    try {
+      res.json({
+        isSyncing: ghlSyncService.isSyncing(),
+        lastSyncTime: ghlSyncService.getLastSyncTime(),
+        isConnected: ghlClient?.isConnected || false,
+      });
+    } catch (error) {
+      console.error("Error getting sync status:", error);
+      res.status(500).json({ error: "Failed to get sync status" });
+    }
+  });
+
+  // Manual GHL Sync Endpoint
+  app.post("/api/ghl/sync", async (req, res) => {
+    try {
+      if (!ghlClient) {
+        return res.status(503).json({ error: "GHL client not available - check credentials" });
+      }
+
+      const result = await ghlSyncService.syncAll();
+      res.json(result);
+    } catch (error) {
+      console.error("Error syncing with GHL:", error);
+      res.status(500).json({ error: "Failed to sync with GHL" });
+    }
+  });
+
   // System Health Endpoint
   app.get("/api/system/health", async (req, res) => {
     try {
       const health: SystemHealth = {
-        ghl: mcpClient.isConnected,
+        ghl: ghlClient?.isConnected || false,
         n8n: false, // Placeholder - would ping n8n in production
         vapi: false, // Placeholder - would ping Vapi in production
         localDb: true,

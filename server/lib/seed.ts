@@ -1,0 +1,123 @@
+// Database seeding for initial data
+import { storage } from "../storage";
+
+function calculateActivityPoints(activityType: string): number {
+  const points: Record<string, number> = {
+    "Zoom Broker": 1,
+    "Zoom Inmobiliarias": 2,
+    "Zoom Cliente": 3,
+    "Visita Física Broker": 3,
+    "Visita Física Cliente": 5,
+    "Presentación Virtual": 10,
+    "Apartado": 10,
+    "Venta Propia": 10,
+    "Venta Compartida": 5,
+  };
+  return points[activityType] || 0;
+}
+
+export async function seedDatabase() {
+  try {
+    console.log("[Seed] Checking if database needs seeding...");
+
+    // Check if brokers already exist
+    const existingBrokers = await storage.getAllBrokers();
+    if (existingBrokers.length > 0) {
+      console.log(`[Seed] Database already has ${existingBrokers.length} brokers, skipping seed`);
+      return;
+    }
+
+    console.log("[Seed] Seeding database with initial data...");
+
+    // Create brokers
+    const brokerNames = [
+      { name: "Mafer González", avatar: "https://api.dicebear.com/7.x/avataaars/svg?seed=Mafer" },
+      { name: "Mariano Torres", avatar: "https://api.dicebear.com/7.x/avataaars/svg?seed=Mariano" },
+      { name: "Pablo Méndez", avatar: "https://api.dicebear.com/7.x/avataaars/svg?seed=Pablo" },
+      { name: "Jaquelite Ruiz", avatar: "https://api.dicebear.com/7.x/avataaars/svg?seed=Jaquelite" },
+      { name: "Raquel Sánchez", avatar: "https://api.dicebear.com/7.x/avataaars/svg?seed=Raquel" },
+    ];
+
+    const brokers = [];
+    for (const { name, avatar } of brokerNames) {
+      const broker = await storage.createBroker({
+        name,
+        avatarUrl: avatar,
+        status: "active",
+        monthlyGoalPoints: 270,
+      });
+      brokers.push(broker);
+    }
+
+    console.log(`[Seed] Created ${brokers.length} brokers`);
+
+    // Create sample activities for each broker
+    const activityTypes = [
+      { type: "Zoom Broker", count: 5 },
+      { type: "Zoom Inmobiliarias", count: 3 },
+      { type: "Zoom Cliente", count: 4 },
+      { type: "Visita Física Broker", count: 2 },
+      { type: "Visita Física Cliente", count: 2 },
+      { type: "Presentación Virtual", count: 2 },
+      { type: "Apartado", count: 3 },
+      { type: "Venta Propia", count: 1 },
+      { type: "Venta Compartida", count: 1 },
+    ];
+
+    let totalActivities = 0;
+    for (const broker of brokers) {
+      const brokerActivityCount = Math.floor(Math.random() * 5) + 5; // 5-10 activities per broker
+      
+      for (let i = 0; i < brokerActivityCount; i++) {
+        const activityType = activityTypes[Math.floor(Math.random() * activityTypes.length)];
+        const pointsAwarded = calculateActivityPoints(activityType.type);
+        
+        await storage.createActivity({
+          brokerId: broker.id,
+          activityType: activityType.type,
+          pointsAwarded,
+          leadId: null,
+          description: `${activityType.type} - Demo`,
+        });
+        totalActivities++;
+      }
+    }
+
+    console.log(`[Seed] Created ${totalActivities} activities`);
+
+    // Create sample leads
+    const leadNames = [
+      { name: "Carlos Rodríguez", email: "carlos.r@email.com", source: "Facebook", budget: 350000, intent: 92, sentiment: "positive" },
+      { name: "Ana Martínez", email: "ana.m@email.com", source: "Google", budget: 420000, intent: 85, sentiment: "positive" },
+      { name: "Roberto Silva", email: "roberto.s@email.com", source: "Website", budget: 280000, intent: 78, sentiment: "neutral" },
+      { name: "Laura Gómez", email: "laura.g@email.com", source: "Referral", budget: 500000, intent: 65, sentiment: "positive" },
+      { name: "Diego Pérez", email: "diego.p@email.com", source: "Facebook", budget: 310000, intent: 58, sentiment: "neutral" },
+      { name: "Sofia Hernández", email: "sofia.h@email.com", source: "Google", budget: 390000, intent: 45, sentiment: "negative" },
+      { name: "Miguel Ángel Torres", email: "miguel.t@email.com", source: "Website", budget: 270000, intent: 32, sentiment: "negative" },
+    ];
+
+    const statuses = ["new", "qualified", "contacted", "booked"];
+    let leadsCreated = 0;
+
+    for (const { name, email, source, budget, intent, sentiment } of leadNames) {
+      await storage.createLead({
+        name,
+        email,
+        phone: `+52 ${Math.floor(Math.random() * 9000000000 + 1000000000)}`,
+        source,
+        status: statuses[Math.floor(Math.random() * statuses.length)],
+        budget,
+        aiIntent: intent,
+        aiSentiment: sentiment,
+        assignedTo: brokers[Math.floor(Math.random() * brokers.length)].id,
+      });
+      leadsCreated++;
+    }
+
+    console.log(`[Seed] Created ${leadsCreated} leads`);
+    console.log("[Seed] Database seeding completed successfully!");
+  } catch (error) {
+    console.error("[Seed] Error seeding database:", error);
+    throw error;
+  }
+}
