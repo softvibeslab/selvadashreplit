@@ -3,15 +3,15 @@ import { storage } from "../storage";
 
 function calculateActivityPoints(activityType: string): number {
   const points: Record<string, number> = {
-    "Zoom Broker": 1,
-    "Zoom Inmobiliarias": 2,
-    "Zoom Cliente": 3,
-    "Visita Física Broker": 3,
-    "Visita Física Cliente": 5,
-    "Presentación Virtual": 10,
-    "Apartado": 10,
-    "Venta Propia": 10,
-    "Venta Compartida": 5,
+    "zoom_broker": 1,
+    "zoom_inmobiliarias": 2,
+    "zoom_cliente": 3,
+    "visita_fisica_broker": 3,
+    "visita_fisica_cliente": 5,
+    "presentacion_virtual": 10,
+    "apartado": 10,
+    "venta_propia": 10,
+    "venta_compartida": 5,
   };
   return points[activityType] || 0;
 }
@@ -53,15 +53,15 @@ export async function seedDatabase() {
 
     // Create sample activities for each broker
     const activityTypes = [
-      { type: "Zoom Broker", count: 5 },
-      { type: "Zoom Inmobiliarias", count: 3 },
-      { type: "Zoom Cliente", count: 4 },
-      { type: "Visita Física Broker", count: 2 },
-      { type: "Visita Física Cliente", count: 2 },
-      { type: "Presentación Virtual", count: 2 },
-      { type: "Apartado", count: 3 },
-      { type: "Venta Propia", count: 1 },
-      { type: "Venta Compartida", count: 1 },
+      { type: "zoom_broker", count: 5 },
+      { type: "zoom_inmobiliarias", count: 3 },
+      { type: "zoom_cliente", count: 4 },
+      { type: "visita_fisica_broker", count: 2 },
+      { type: "visita_fisica_cliente", count: 2 },
+      { type: "presentacion_virtual", count: 2 },
+      { type: "apartado", count: 3 },
+      { type: "venta_propia", count: 1 },
+      { type: "venta_compartida", count: 1 },
     ];
 
     let totalActivities = 0;

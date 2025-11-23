@@ -1,16 +1,23 @@
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useMutation } from "@tanstack/react-query";
 import { useCallback } from "react";
-import { Target, TrendingUp, Users } from "lucide-react";
+import { Target, TrendingUp, Users, RefreshCw } from "lucide-react";
 import { KpiCard } from "@/components/kpi-card";
 import { Leaderboard } from "@/components/leaderboard";
 import { ActivityFeed } from "@/components/activity-feed";
 import { PointsBreakdownChart } from "@/components/points-breakdown";
 import { Skeleton } from "@/components/ui/skeleton";
+import { Button } from "@/components/ui/button";
+import { Badge } from "@/components/ui/badge";
 import { useWebSocket } from "@/hooks/use-websocket";
-import { queryClient } from "@/lib/queryClient";
+import { useToast } from "@/hooks/use-toast";
+import { queryClient, apiRequest } from "@/lib/queryClient";
+import { formatDistanceToNow } from "date-fns";
+import { es } from "date-fns/locale";
 import type { DashboardStats, LeaderboardEntry, PointsBreakdown, Activity, Broker } from "@shared/schema";
 
 export default function Dashboard() {
+  const { toast } = useToast();
+
   const { data: stats, isLoading: statsLoading } = useQuery<DashboardStats>({
     queryKey: ["/api/dashboard/stats"],
   });
@@ -25,6 +32,36 @@ export default function Dashboard() {
 
   const { data: activities, isLoading: activitiesLoading } = useQuery<(Activity & { broker?: Broker })[]>({
     queryKey: ["/api/dashboard/activities"],
+  });
+
+  const { data: syncStatus } = useQuery<{
+    isSyncing: boolean;
+    lastSyncTime: string | null;
+    isConnected: boolean;
+  }>({
+    queryKey: ["/api/ghl/sync/status"],
+    refetchInterval: 5000, // Check every 5 seconds
+  });
+
+  const syncMutation = useMutation({
+    mutationFn: () => apiRequest("/api/ghl/sync", "POST", {}),
+    onSuccess: (data: any) => {
+      toast({
+        title: "Sincronización completada",
+        description: `${data.contactsSynced || 0} contactos y ${data.opportunitiesSynced || 0} oportunidades sincronizados`,
+      });
+      queryClient.invalidateQueries({ queryKey: ["/api/dashboard"] });
+      queryClient.invalidateQueries({ queryKey: ["/api/leads"] });
+      queryClient.invalidateQueries({ queryKey: ["/api/ghl/sync/status"] });
+      queryClient.invalidateQueries({ queryKey: ["/api/system/health"] });
+    },
+    onError: () => {
+      toast({
+        title: "Error",
+        description: "No se pudo sincronizar con GoHighLevel",
+        variant: "destructive",
+      });
+    },
   });
 
   // WebSocket connection for real-time activity updates
@@ -42,11 +79,46 @@ export default function Dashboard() {
 
   return (
     <div className="p-6 space-y-6 max-w-7xl mx-auto">
-      <div>
-        <h1 className="text-3xl font-bold text-foreground">Dashboard</h1>
-        <p className="text-muted-foreground mt-1">
-          Panel de control de Selva Dentro Tulum
-        </p>
+      <div className="flex flex-wrap items-center justify-between gap-4">
+        <div>
+          <h1 className="text-3xl font-bold text-foreground">Dashboard</h1>
+          <p className="text-muted-foreground mt-1">
+            Panel de control de Selva Dentro Tulum
+          </p>
+        </div>
+        <div className="flex flex-wrap items-center gap-3">
+          {syncStatus?.lastSyncTime && (
+            <div className="text-sm text-muted-foreground" data-testid="text-last-sync">
+              Última sincronización:{" "}
+              {formatDistanceToNow(new Date(syncStatus.lastSyncTime), {
+                addSuffix: true,
+                locale: es,
+              })}
+            </div>
+          )}
+          <div className="flex items-center gap-2">
+            <Badge
+              variant={syncStatus?.isConnected ? "default" : "secondary"}
+              className={syncStatus?.isConnected ? "bg-primary" : ""}
+              data-testid="badge-ghl-status"
+            >
+              GHL {syncStatus?.isConnected ? "Conectado" : "Desconectado"}
+            </Badge>
+            <Button
+              onClick={() => syncMutation.mutate()}
+              disabled={syncMutation.isPending || syncStatus?.isSyncing}
+              size="default"
+              data-testid="button-sync-ghl"
+            >
+              <RefreshCw
+                className={`mr-2 h-4 w-4 ${
+                  syncMutation.isPending || syncStatus?.isSyncing ? "animate-spin" : ""
+                }`}
+              />
+              Sincronizar con GHL
+            </Button>
+          </div>
+        </div>
       </div>
 
       {/* KPI Cards */}
