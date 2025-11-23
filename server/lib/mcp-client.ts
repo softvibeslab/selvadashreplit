@@ -84,6 +84,70 @@ export class GHLMCPClient {
     return this.connected;
   }
 
+  private async parseSSEResponse(response: Response): Promise<any> {
+    const reader = response.body?.getReader();
+    if (!reader) throw new Error("Response body is not readable");
+
+    const decoder = new TextDecoder();
+    let buffer = "";
+    let result: any = null;
+
+    try {
+      while (true) {
+        const { done, value } = await reader.read();
+        if (done) break;
+
+        buffer += decoder.decode(value, { stream: true });
+        const lines = buffer.split("\n");
+
+        // Keep the last incomplete line in the buffer
+        buffer = lines[lines.length - 1];
+
+        for (let i = 0; i < lines.length - 1; i++) {
+          const line = lines[i].trim();
+
+          // Skip empty lines and event declarations
+          if (!line || line.startsWith("event:")) {
+            continue;
+          }
+
+          // Parse data lines
+          if (line.startsWith("data:")) {
+            const jsonStr = line.substring(5).trim();
+            try {
+              const parsed = JSON.parse(jsonStr);
+              // Return the first successful response
+              if (parsed.result || parsed.error) {
+                result = parsed;
+                reader.cancel();
+                return result;
+              }
+            } catch (e) {
+              console.error("[GHL MCP] Failed to parse SSE data:", jsonStr, e);
+            }
+          }
+        }
+      }
+
+      // Process any remaining data in buffer
+      if (buffer.startsWith("data:")) {
+        const jsonStr = buffer.substring(5).trim();
+        try {
+          const parsed = JSON.parse(jsonStr);
+          if (parsed.result || parsed.error) {
+            result = parsed;
+          }
+        } catch (e) {
+          console.error("[GHL MCP] Failed to parse final SSE data:", jsonStr, e);
+        }
+      }
+
+      return result;
+    } finally {
+      reader.releaseLock();
+    }
+  }
+
   private async callTool(tool: string, input: Record<string, any>): Promise<MCPResponse> {
     try {
       // JSON-RPC 2.0 format
@@ -116,8 +180,16 @@ export class GHLMCPClient {
         };
       }
 
-      const jsonRpcResponse = await response.json();
-      
+      // Parse SSE response
+      const jsonRpcResponse = await this.parseSSEResponse(response);
+
+      if (!jsonRpcResponse) {
+        return {
+          success: false,
+          error: "No valid SSE response received",
+        };
+      }
+
       // Check for JSON-RPC error
       if (jsonRpcResponse.error) {
         return {
