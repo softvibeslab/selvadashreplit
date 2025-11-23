@@ -95,26 +95,27 @@ function AppContent() {
 }
 
 function ProtectedRouter() {
-  const [, setLocation] = useLocation();
-  const [loading, setLoading] = useState(true);
-  const { data: user } = useQuery<SessionUser>({
+  const [location] = useLocation();
+  const { data: user, isLoading } = useQuery<SessionUser>({
     queryKey: ["/api/auth/me"],
   });
 
-  useEffect(() => {
-    if (!loading && !user) {
-      setLocation("/login");
-    }
-  }, [loading, user, setLocation]);
-
-  useEffect(() => {
-    setLoading(false);
-  }, []);
-
-  if (loading || !user) {
-    return null;
+  // Si está en la página de login, siempre mostrar login
+  if (location === "/login") {
+    return <Router />;
   }
 
+  // Si está cargando y no en login, mostrar login
+  if (isLoading) {
+    return <Router />;
+  }
+
+  // Si no hay usuario, mostrar login
+  if (!user) {
+    return <Router />;
+  }
+
+  // Si hay usuario, mostrar dashboard
   return <AppContent />;
 }
 
