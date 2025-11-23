@@ -91,6 +91,7 @@ export class GHLMCPClient {
     const decoder = new TextDecoder();
     let buffer = "";
     let result: any = null;
+    let rawData = "";
 
     try {
       while (true) {
@@ -114,8 +115,10 @@ export class GHLMCPClient {
           // Parse data lines
           if (line.startsWith("data:")) {
             const jsonStr = line.substring(5).trim();
+            rawData += jsonStr + "\n";
             try {
               const parsed = JSON.parse(jsonStr);
+              console.log("[GHL MCP] Parsed SSE response:", JSON.stringify(parsed).substring(0, 500));
               // Return the first successful response
               if (parsed.result || parsed.error) {
                 result = parsed;
@@ -132,14 +135,20 @@ export class GHLMCPClient {
       // Process any remaining data in buffer
       if (buffer.startsWith("data:")) {
         const jsonStr = buffer.substring(5).trim();
+        rawData += jsonStr + "\n";
         try {
           const parsed = JSON.parse(jsonStr);
+          console.log("[GHL MCP] Parsed final SSE response:", JSON.stringify(parsed).substring(0, 500));
           if (parsed.result || parsed.error) {
             result = parsed;
           }
         } catch (e) {
           console.error("[GHL MCP] Failed to parse final SSE data:", jsonStr, e);
         }
+      }
+
+      if (!result) {
+        console.warn("[GHL MCP] No valid response found in SSE. Raw data:", rawData.substring(0, 1000));
       }
 
       return result;
@@ -150,6 +159,8 @@ export class GHLMCPClient {
 
   private async callTool(tool: string, input: Record<string, any>): Promise<MCPResponse> {
     try {
+      console.log(`[GHL MCP] Calling tool: ${tool}`, input);
+      
       // JSON-RPC 2.0 format
       const jsonRpcRequest = {
         jsonrpc: "2.0",
@@ -160,6 +171,8 @@ export class GHLMCPClient {
           arguments: input,
         },
       };
+
+      console.log("[GHL MCP] JSON-RPC Request:", JSON.stringify(jsonRpcRequest).substring(0, 300));
 
       const response = await fetch(MCP_ENDPOINT, {
         method: "POST",
@@ -172,8 +185,12 @@ export class GHLMCPClient {
         body: JSON.stringify(jsonRpcRequest),
       });
 
+      console.log(`[GHL MCP] HTTP Response Status: ${response.status}`);
+      console.log(`[GHL MCP] Response Headers:`, response.headers.get("content-type"));
+
       if (!response.ok) {
         const errorText = await response.text();
+        console.error(`[GHL MCP] HTTP Error: ${response.status} - ${errorText}`);
         return {
           success: false,
           error: `HTTP ${response.status}: ${errorText}`,
@@ -184,6 +201,7 @@ export class GHLMCPClient {
       const jsonRpcResponse = await this.parseSSEResponse(response);
 
       if (!jsonRpcResponse) {
+        console.error("[GHL MCP] No valid JSON-RPC response received");
         return {
           success: false,
           error: "No valid SSE response received",
@@ -192,15 +210,18 @@ export class GHLMCPClient {
 
       // Check for JSON-RPC error
       if (jsonRpcResponse.error) {
+        console.error("[GHL MCP] JSON-RPC Error:", jsonRpcResponse.error);
         return {
           success: false,
           error: jsonRpcResponse.error.message || "Unknown JSON-RPC error",
         };
       }
 
+      console.log(`[GHL MCP] Tool call successful. Result keys:`, Object.keys(jsonRpcResponse.result || {}).substring(0, 100));
       // Return the result from JSON-RPC response
       return { success: true, data: jsonRpcResponse.result };
     } catch (error) {
+      console.error("[GHL MCP] Fatal error in callTool:", error);
       return {
         success: false,
         error: error instanceof Error ? error.message : "Unknown error",

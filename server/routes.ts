@@ -258,6 +258,33 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
+  // GHL Debug Endpoint - Ver estado y respuesta cruda del MCP
+  app.get("/api/ghl/debug", async (req, res) => {
+    try {
+      if (!ghlClient) {
+        return res.json({
+          error: "GHL Client not initialized",
+          token: "NOT CONFIGURED",
+          locationId: "NOT CONFIGURED",
+        });
+      }
+
+      const tokenMasked = process.env.GHL_PRIVATE_TOKEN 
+        ? process.env.GHL_PRIVATE_TOKEN.substring(0, 10) + "..." + process.env.GHL_PRIVATE_TOKEN.substring(process.env.GHL_PRIVATE_TOKEN.length - 4)
+        : "NOT SET";
+
+      res.json({
+        ghlConnected: ghlClient.isConnected,
+        tokenMasked,
+        locationId: process.env.GHL_LOCATION_ID || "NOT SET",
+        endpoint: "https://services.leadconnectorhq.com/mcp/",
+        message: "GHL Debug Info - Check server logs for [GHL MCP] messages",
+      });
+    } catch (error) {
+      res.status(500).json({ error: error instanceof Error ? error.message : "Unknown error" });
+    }
+  });
+
   // GHL Sync Status Endpoint
   app.get("/api/ghl/sync/status", async (req, res) => {
     try {
