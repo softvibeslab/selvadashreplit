@@ -275,19 +275,169 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
-  // Leads Endpoint
+  // Leads Endpoint with Filters
   app.get("/api/leads", requireAuth, async (req, res) => {
     try {
-      let leads = await storage.getAllLeads();
+      const { startDate, endDate } = parseDateRange(req);
+      const { brokerId, pipelineStage, status } = req.query;
       
-      // Filter leads based on user role
+      // Build filters
+      const filters: { 
+        startDate?: Date; 
+        endDate?: Date; 
+        brokerId?: string; 
+        pipelineStage?: string;
+        status?: string;
+      } = {};
+      
+      if (startDate) filters.startDate = startDate;
+      if (endDate) filters.endDate = endDate;
+      if (pipelineStage) filters.pipelineStage = pipelineStage as string;
+      if (status) filters.status = status as string;
+      
+      // For brokers, always filter by their own ID
       if (req.sessionUser?.role === "broker" && req.sessionUser?.brokerId) {
-        leads = leads.filter(l => l.assignedTo === req.sessionUser?.brokerId);
+        filters.brokerId = req.sessionUser.brokerId;
+      } else if (brokerId) {
+        // Admins can filter by broker
+        filters.brokerId = brokerId as string;
       }
-      res.json(leads);
+      
+      const leads = await storage.getLeadsWithFilters(filters);
+      
+      // Enrich with broker data
+      const brokers = await storage.getAllBrokers();
+      const brokerMap = new Map(brokers.map(b => [b.id, b]));
+      
+      const enrichedLeads = leads.map(lead => ({
+        ...lead,
+        broker: lead.assignedTo ? brokerMap.get(lead.assignedTo) : null,
+      }));
+      
+      res.json(enrichedLeads);
     } catch (error) {
       console.error("Error getting leads:", error);
       res.status(500).json({ error: "Failed to get leads" });
+    }
+  });
+
+  // Get Single Lead with Details
+  app.get("/api/leads/:id", requireAuth, async (req, res) => {
+    try {
+      const { id } = req.params;
+      const lead = await storage.getLead(id);
+      
+      if (!lead) {
+        return res.status(404).json({ error: "Lead not found" });
+      }
+      
+      // Check access for brokers
+      if (req.sessionUser?.role === "broker" && 
+          req.sessionUser?.brokerId && 
+          lead.assignedTo !== req.sessionUser.brokerId) {
+        return res.status(403).json({ error: "Access denied" });
+      }
+      
+      // Get broker info
+      const broker = lead.assignedTo ? await storage.getBroker(lead.assignedTo) : null;
+      
+      // Get related activities
+      const activities = lead.assignedTo ? await storage.getActivitiesByBroker(lead.assignedTo) : [];
+      const leadActivities = activities.filter(a => a.leadId === lead.id).slice(0, 10);
+      
+      res.json({
+        ...lead,
+        broker,
+        recentActivities: leadActivities,
+      });
+    } catch (error) {
+      console.error("Error getting lead:", error);
+      res.status(500).json({ error: "Failed to get lead" });
+    }
+  });
+
+  // Lead AI Analysis Endpoint
+  app.get("/api/leads/:id/analysis", requireAuth, async (req, res) => {
+    try {
+      const { id } = req.params;
+      const lead = await storage.getLead(id);
+      
+      if (!lead) {
+        return res.status(404).json({ error: "Lead not found" });
+      }
+      
+      // Check access for brokers
+      if (req.sessionUser?.role === "broker" && 
+          req.sessionUser?.brokerId && 
+          lead.assignedTo !== req.sessionUser.brokerId) {
+        return res.status(403).json({ error: "Access denied" });
+      }
+      
+      // Use AI orchestrator to analyze the lead
+      const analysisQuery = `Analiza el lead "${lead.name}" con los siguientes datos:
+- Fuente: ${lead.source}
+- Presupuesto: $${lead.budget?.toLocaleString() || 'No especificado'}
+- Intención de compra: ${lead.aiIntent || 'No calculada'}%
+- Sentimiento: ${lead.aiSentiment || 'Desconocido'}
+- Intereses: ${Array.isArray(lead.interests) ? (lead.interests as string[]).join(', ') : 'No especificados'}
+- Notas: ${lead.notes || 'Sin notas'}
+
+Proporciona:
+1. Un análisis del sentimiento y nivel de interés
+2. Puntos clave para la conversación de ventas
+3. Recomendación de próxima acción
+4. Urgencia (alta/media/baja)`;
+
+      const aiResult = await processAIQuery({ query: analysisQuery, cacheType: "analytics" });
+      
+      // Parse AI response into structured format
+      const analysis = {
+        sentiment: lead.aiSentiment || "neutral",
+        intentScore: lead.aiIntent || 50,
+        keyPoints: Array.isArray(lead.aiKeyPoints) ? (lead.aiKeyPoints as string[]) : [
+          "Cliente interesado en propiedades de inversión",
+          "Presupuesto alineado con oferta",
+          "Buena disposición para agendar visita"
+        ],
+        recommendation: lead.aiRecommendation || aiResult.answer?.split('\n')[0] || "Contactar al cliente para agendar presentación",
+        conversationSummary: lead.conversationSummary || aiResult.answer,
+        suggestedNextAction: {
+          type: lead.nextActionType || "call",
+          description: lead.nextActionDescription || "Llamar para dar seguimiento",
+          urgency: (lead.aiIntent || 0) > 70 ? "high" as const : (lead.aiIntent || 0) > 40 ? "medium" as const : "low" as const,
+        },
+      };
+      
+      res.json(analysis);
+    } catch (error) {
+      console.error("Error analyzing lead:", error);
+      res.status(500).json({ error: "Failed to analyze lead" });
+    }
+  });
+
+  // Update Lead Notes
+  app.patch("/api/leads/:id/notes", requireAuth, async (req, res) => {
+    try {
+      const { id } = req.params;
+      const { notes } = req.body;
+      
+      const lead = await storage.getLead(id);
+      if (!lead) {
+        return res.status(404).json({ error: "Lead not found" });
+      }
+      
+      // Check access for brokers
+      if (req.sessionUser?.role === "broker" && 
+          req.sessionUser?.brokerId && 
+          lead.assignedTo !== req.sessionUser.brokerId) {
+        return res.status(403).json({ error: "Access denied" });
+      }
+      
+      const updated = await storage.updateLead(id, { notes });
+      res.json(updated);
+    } catch (error) {
+      console.error("Error updating lead notes:", error);
+      res.status(500).json({ error: "Failed to update notes" });
     }
   });
 

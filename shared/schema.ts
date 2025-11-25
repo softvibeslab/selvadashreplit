@@ -62,11 +62,22 @@ export const leads = pgTable("leads", {
   phone: text("phone"),
   source: text("source").notNull(),
   status: text("status").notNull().default("new"),
+  pipelineStage: text("pipeline_stage").default("new"), // new, contacted, qualified, proposal, negotiation, won, lost
   budget: integer("budget"),
   aiIntent: real("ai_intent"),
   aiSentiment: text("ai_sentiment"),
+  aiRecommendation: text("ai_recommendation"), // AI-generated next action recommendation
+  aiKeyPoints: jsonb("ai_key_points"), // Array of key conversation points
+  interests: jsonb("interests"), // Array of interest tags
+  notes: text("notes"), // Broker notes about the lead
+  nextActionType: text("next_action_type"), // call, meeting, email, zoom, visit
+  nextActionDate: timestamp("next_action_date"),
+  nextActionDescription: text("next_action_description"),
+  lastContactDate: timestamp("last_contact_date"),
+  conversationSummary: text("conversation_summary"), // AI summary of last conversation
   assignedTo: varchar("assigned_to"),
   ghlContactId: text("ghl_contact_id"), // GoHighLevel contact ID for sync mapping
+  ghlOpportunityId: text("ghl_opportunity_id"), // GoHighLevel opportunity ID
   createdAt: timestamp("created_at").notNull().default(sql`now()`),
   updatedAt: timestamp("updated_at").notNull().default(sql`now()`),
 });
@@ -74,6 +85,20 @@ export const leads = pgTable("leads", {
 export const insertLeadSchema = createInsertSchema(leads).omit({ id: true, createdAt: true, updatedAt: true });
 export type InsertLead = z.infer<typeof insertLeadSchema>;
 export type Lead = typeof leads.$inferSelect;
+
+// Lead Analysis Response Type (for AI analysis endpoint)
+export interface LeadAnalysis {
+  sentiment: string;
+  intentScore: number;
+  keyPoints: string[];
+  recommendation: string;
+  conversationSummary?: string;
+  suggestedNextAction?: {
+    type: string;
+    description: string;
+    urgency: "high" | "medium" | "low";
+  };
+}
 
 // Session Type
 export interface SessionUser {

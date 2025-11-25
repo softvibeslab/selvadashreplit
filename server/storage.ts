@@ -22,6 +22,15 @@ import { randomUUID } from "crypto";
 import { db } from "./db";
 import { eq, desc } from "drizzle-orm";
 
+// Lead filters interface
+export interface LeadFilters {
+  startDate?: Date;
+  endDate?: Date;
+  brokerId?: string;
+  pipelineStage?: string;
+  status?: string;
+}
+
 export interface IStorage {
   // Broker operations
   getBroker(id: string): Promise<Broker | undefined>;
@@ -31,6 +40,7 @@ export interface IStorage {
   // Lead operations
   getLead(id: string): Promise<Lead | undefined>;
   getAllLeads(): Promise<Lead[]>;
+  getLeadsWithFilters(filters: LeadFilters): Promise<Lead[]>;
   createLead(lead: InsertLead): Promise<Lead>;
   updateLead(id: string, lead: Partial<InsertLead>): Promise<Lead | undefined>;
   
@@ -100,6 +110,28 @@ export class MemStorage implements IStorage {
     return Array.from(this.leads.values());
   }
 
+  async getLeadsWithFilters(filters: LeadFilters): Promise<Lead[]> {
+    let result = Array.from(this.leads.values());
+    
+    if (filters.brokerId) {
+      result = result.filter(l => l.assignedTo === filters.brokerId);
+    }
+    if (filters.pipelineStage) {
+      result = result.filter(l => l.pipelineStage === filters.pipelineStage);
+    }
+    if (filters.status) {
+      result = result.filter(l => l.status === filters.status);
+    }
+    if (filters.startDate) {
+      result = result.filter(l => l.createdAt >= filters.startDate!);
+    }
+    if (filters.endDate) {
+      result = result.filter(l => l.createdAt <= filters.endDate!);
+    }
+    
+    return result.sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime());
+  }
+
   async createLead(insertLead: InsertLead): Promise<Lead> {
     const id = randomUUID();
     const now = new Date();
@@ -109,10 +141,22 @@ export class MemStorage implements IStorage {
       email: insertLead.email || null,
       phone: insertLead.phone || null,
       status: insertLead.status || "new",
+      pipelineStage: insertLead.pipelineStage || "new",
       budget: insertLead.budget || null,
       aiIntent: insertLead.aiIntent || null,
       aiSentiment: insertLead.aiSentiment || null,
+      aiRecommendation: insertLead.aiRecommendation || null,
+      aiKeyPoints: insertLead.aiKeyPoints || null,
+      interests: insertLead.interests || null,
+      notes: insertLead.notes || null,
+      nextActionType: insertLead.nextActionType || null,
+      nextActionDate: insertLead.nextActionDate || null,
+      nextActionDescription: insertLead.nextActionDescription || null,
+      lastContactDate: insertLead.lastContactDate || null,
+      conversationSummary: insertLead.conversationSummary || null,
       assignedTo: insertLead.assignedTo || null,
+      ghlContactId: insertLead.ghlContactId || null,
+      ghlOpportunityId: insertLead.ghlOpportunityId || null,
       createdAt: now,
       updatedAt: now,
     };
@@ -313,8 +357,19 @@ export class MemStorage implements IStorage {
     ];
 
     const statuses = ["new", "qualified", "contacted", "booked"];
+    const pipelineStages = ["new", "contacted", "qualified", "proposal", "negotiation"];
+    const nextActionTypes = ["call", "meeting", "zoom", "email", "visit"];
+    const interestTags = [
+      ["Penthouse", "Vista al mar"],
+      ["Inversión", "Airbnb"],
+      ["Familia", "3 recámaras"],
+      ["Retiro", "Amenidades"],
+      ["Segunda casa", "Playa"],
+    ];
+    
     leadNames.forEach(({ name, email, source, budget, intent, sentiment }, index) => {
       const id = randomUUID();
+      const nextDate = new Date(Date.now() + Math.floor(Math.random() * 7) * 86400000);
       this.leads.set(id, {
         id,
         name,
@@ -322,10 +377,22 @@ export class MemStorage implements IStorage {
         phone: `+52 ${Math.floor(Math.random() * 9000000000 + 1000000000)}`,
         source,
         status: statuses[Math.floor(Math.random() * statuses.length)],
+        pipelineStage: pipelineStages[Math.floor(Math.random() * pipelineStages.length)],
         budget,
         aiIntent: intent,
         aiSentiment: sentiment,
+        aiRecommendation: intent > 70 ? "Agendar presentación presencial" : "Enviar información adicional",
+        aiKeyPoints: null,
+        interests: interestTags[index % interestTags.length],
+        notes: null,
+        nextActionType: nextActionTypes[Math.floor(Math.random() * nextActionTypes.length)],
+        nextActionDate: nextDate,
+        nextActionDescription: `${nextActionTypes[Math.floor(Math.random() * nextActionTypes.length)]} programado`,
+        lastContactDate: new Date(Date.now() - Math.floor(Math.random() * 3) * 86400000),
+        conversationSummary: null,
         assignedTo: brokerIds[index % brokerIds.length],
+        ghlContactId: null,
+        ghlOpportunityId: null,
         createdAt: new Date(Date.now() - Math.floor(Math.random() * 7) * 86400000),
         updatedAt: new Date(Date.now() - Math.floor(Math.random() * 2) * 86400000),
       });
@@ -358,6 +425,30 @@ export class DatabaseStorage implements IStorage {
 
   async getAllLeads(): Promise<Lead[]> {
     return await db.select().from(leads).orderBy(desc(leads.createdAt));
+  }
+
+  async getLeadsWithFilters(filters: LeadFilters): Promise<Lead[]> {
+    const allLeads = await db.select().from(leads).orderBy(desc(leads.createdAt));
+    
+    let result = allLeads;
+    
+    if (filters.brokerId) {
+      result = result.filter(l => l.assignedTo === filters.brokerId);
+    }
+    if (filters.pipelineStage) {
+      result = result.filter(l => l.pipelineStage === filters.pipelineStage);
+    }
+    if (filters.status) {
+      result = result.filter(l => l.status === filters.status);
+    }
+    if (filters.startDate) {
+      result = result.filter(l => l.createdAt >= filters.startDate!);
+    }
+    if (filters.endDate) {
+      result = result.filter(l => l.createdAt <= filters.endDate!);
+    }
+    
+    return result;
   }
 
   async createLead(insertLead: InsertLead): Promise<Lead> {
