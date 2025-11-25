@@ -1,0 +1,65 @@
+¡Claro, Roger! He analizado el documento "Análisis y Wiki de Dashboard.pdf" y a continuación te presento un **prompt** detallado que encapsula la lógica de cálculo de los puntos para los brokers en el leaderboard del sistema de gamificación de "Selva Dentro Tulum". He estructurado el prompt de manera clara y precisa para que puedas usarlo directamente o adaptarlo según tus necesidades.
+
+---
+
+### **Prompt: Lógica de Cálculo de Puntos para el Leaderboard de Brokers**
+
+**Objetivo:** Diseñar un sistema de cálculo de puntos para un leaderboard de brokers en un entorno inmobiliario, basado en la gamificación de actividades comerciales. El sistema debe recompensar comportamientos que generen alto valor para el negocio, priorizando interacciones de campo y resultados concretos sobre actividades de bajo impacto.
+
+**Contexto:** El sistema de puntos se implementa en un dashboard de ventas para un proyecto inmobiliario en Tulum, donde los brokers acumulan puntos mensuales basados en actividades específicas. El objetivo es alinear los incentivos de los agentes con los intereses del desarrollo, incentivando acciones que aumenten la probabilidad de cierre de ventas y la generación de ingresos.
+
+**Instrucciones para el Cálculo de Puntos:**
+
+1. **Definición de Categorías y Acciones:**
+   - El sistema clasifica las actividades de los brokers en categorías como "Interacción Remota", "Interacción Física", "Compromiso" y "Cierre".
+   - Cada acción específica dentro de estas categorías tiene un valor de puntos asignado, basado en su esfuerzo, impacto y alineación con los objetivos del negocio.
+
+2. **Tabla de Valores de Puntos por Actividad:**
+   - **Interacción Remota:**
+     - Zoom con Broker: 1 punto (barrera baja, networking con baja probabilidad de conversión inmediata).
+     - Eventos Broker: 1 punto (asistencia pasiva, poco esfuerzo individual).
+     - Zoom con Inmobiliarias (+3): 2 puntos (presentación a equipo aliado, mayor preparación).
+     - Zoom con Cliente Final: 3 puntos (contacto directo con tomador de decisiones, alta prioridad).
+   - **Interacción Física:**
+     - Física con Broker: 3 puntos (esfuerzo logístico, construye relaciones B2B).
+     - Física con Inmobiliarias (+3): 4 puntos (presentación de alto nivel, potencial de leads futuros).
+     - Física con Cliente Final: 5 puntos (actividad de máximo valor no-cierre, aumenta probabilidad de cierre al experimentar el entorno).
+   - **Compromiso:**
+     - Apartado: 10 puntos (reserva monetaria, primer paso real hacia la venta).
+   - **Cierre:**
+     - Venta Alianza/Broker: +5 puntos (venta compartida, menor margen para la empresa).
+     - Venta Propia: +10 puntos (cierre directo, maximiza ingresos de la empresa).
+
+3. **Fórmula de Cálculo del Puntaje Total:**
+   - El puntaje total mensual de un broker (\[P_t\]) se calcula mediante la sumatoria ponderada de todas las actividades registradas y validadas en el CRM (GoHighLevel).
+   - Fórmula: 
+     \[ P_t = \sum (N_{remoto} \times 1) + \sum (N_{zoom_cliente} \times 3) + \sum (N_{visita_fisica} \times 5) + \sum (N_{apartados} \times 10) + \sum (N_{ventas} \times V_{tipo}) \]
+     Donde:
+     - \(N_{remoto}\): Número de interacciones remotas de baja prioridad (Zoom Broker, Eventos).
+     - \(N_{zoom_cliente}\): Número de Zooms con cliente final.
+     - \(N_{visita_fisica}\): Número de visitas físicas con cliente final.
+     - \(N_{apartados}\): Número de reservas monetarias.
+     - \(N_{ventas}\): Número de ventas cerradas.
+     - \(V_{tipo}\): Valor de puntos por tipo de venta (5 para alianza, 10 para propia).
+
+4. **Lógica Estratégica y Justificación:**
+   - **Penalización Implícita del Trabajo de Escritorio:** Actividades de bajo impacto (como charlas con brokers) tienen valores bajos para evitar que los agentes inflen sus puntos con tareas fáciles.
+   - **Premio al Trabajo de Campo:** Las interacciones físicas, especialmente con clientes finales, tienen el mayor peso (5 puntos) porque aumentan significativamente la probabilidad de cierre en un mercado sensorial como Tulum.
+   - **Enfoque en Resultados:** Los apartados y ventas tienen los valores más altos (10 puntos) para recompensar el compromiso financiero y los cierres, alineando los intereses de los agentes con los ingresos del proyecto.
+   - **Visibilidad y Competencia:** Los puntos se suman en un leaderboard visible para todo el equipo, creando presión social positiva y motivando a los brokers a priorizar actividades de alto valor.
+
+5. **Ejemplo de Aplicación (Caso de Estudio - Mafer):**
+   - Puntaje Total: 137 puntos.
+   - Composición Hipotética: 5 Apartados (50 pts) + 10 Visitas Físicas con Clientes (50 pts) + 12 Zooms con Clientes (36 pts) + 1 Zoom Broker (1 pt) = 137 pts.
+   - Insight: Este perfil muestra un agente efectivo en persuasión presencial y generación de compromiso, aunque sin cierres finales. El sistema visibiliza y recompensa este esfuerzo previo al cierre.
+
+**Resultado Esperado:** Implementar esta lógica en un sistema de gamificación que motive a los brokers a enfocarse en actividades de alto impacto (contacto directo con clientes, visitas físicas, cierres), mientras se registra y calcula automáticamente su puntaje en el dashboard para mantener transparencia y competencia saludable.
+
+**Consideraciones Adicionales:**
+   - Asegurar la sincronización de datos con el CRM (GoHighLevel) para que todas las actividades se registren y validen en tiempo real.
+   - Revisar periódicamente las metas de puntos y ventas para ajustarlas al tamaño del equipo y las condiciones del mercado, evitando subestimaciones o metas inalcanzables.
+   - Monitorear discrepancias en la atribución de ventas (como se observa en el documento entre "6 Ventas" globales y "0 Ventas" individuales) para garantizar la precisión del sistema.
+
+---
+
+Este prompt está diseñado para que puedas pasarlo a un desarrollador, a un equipo de tecnología o incluso a una herramienta de IA para implementar o simular el sistema de cálculo de puntos. Si necesitas ajustes o un enfoque más específico, como un script de código o un diagrama, no dudes en pedírmelo. ¿Te gustaría que profundice en algún aspecto o que cree un ejemplo más detallado de cálculo?
