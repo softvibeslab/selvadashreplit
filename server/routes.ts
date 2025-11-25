@@ -190,8 +190,13 @@ export async function registerRoutes(app: Express): Promise<Server> {
         activities = activities.filter(a => a.brokerId === req.sessionUser?.brokerId);
       }
 
+      // presentations = all client-facing remote/physical activities (not counting apartados or sales)
+      const presentationTypes = [
+        "zoom_broker", "eventos_broker", "zoom_inmobiliarias", "zoom_cliente",
+        "fisica_broker", "fisica_inmobiliarias", "fisica_cliente"
+      ];
       const breakdown: PointsBreakdown = {
-        presentations: activities.filter(a => a.activityType === "presentacion_virtual").length,
+        presentations: activities.filter(a => presentationTypes.includes(a.activityType)).length,
         apartados: activities.filter(a => a.activityType === "apartado").length,
         ventas: activities.filter(a => 
           a.activityType === "venta_propia" || a.activityType === "venta_compartida"
