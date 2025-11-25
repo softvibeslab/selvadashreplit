@@ -9,10 +9,10 @@ import {
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { ScrollArea } from "@/components/ui/scroll-area";
-import { Copy, Sparkles, RefreshCw } from "lucide-react";
+import { Copy, Sparkles, RefreshCw, Save, Check } from "lucide-react";
 import type { Lead } from "@shared/schema";
 import { useToast } from "@/hooks/use-toast";
-import { useMutation } from "@tanstack/react-query";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { apiRequest } from "@/lib/queryClient";
 
 interface AiScriptModalProps {
@@ -23,7 +23,9 @@ interface AiScriptModalProps {
 
 export function AiScriptModal({ open, onOpenChange, lead }: AiScriptModalProps) {
   const [script, setScript] = useState<string>("");
+  const [isSaved, setIsSaved] = useState(false);
   const { toast } = useToast();
+  const queryClient = useQueryClient();
 
   const generateScriptMutation = useMutation({
     mutationFn: async (leadId: string) => {
@@ -32,6 +34,7 @@ export function AiScriptModal({ open, onOpenChange, lead }: AiScriptModalProps) 
     },
     onSuccess: (data) => {
       setScript(data);
+      setIsSaved(false);
     },
     onError: () => {
       toast({
@@ -42,9 +45,37 @@ export function AiScriptModal({ open, onOpenChange, lead }: AiScriptModalProps) 
     },
   });
 
+  const saveScriptMutation = useMutation({
+    mutationFn: async () => {
+      if (!lead) throw new Error("No lead selected");
+      const response = await apiRequest("POST", "/api/scripts", {
+        leadId: lead.id,
+        leadName: lead.name,
+        content: script,
+      });
+      return response;
+    },
+    onSuccess: () => {
+      setIsSaved(true);
+      queryClient.invalidateQueries({ queryKey: ["/api/scripts"] });
+      toast({
+        title: "Script guardado",
+        description: "El script ha sido guardado en tu biblioteca.",
+      });
+    },
+    onError: () => {
+      toast({
+        title: "Error",
+        description: "No se pudo guardar el script.",
+        variant: "destructive",
+      });
+    },
+  });
+
   useEffect(() => {
     if (open && lead) {
       setScript("");
+      setIsSaved(false);
       generateScriptMutation.mutate(lead.id);
     }
   }, [open, lead?.id]);
@@ -59,8 +90,13 @@ export function AiScriptModal({ open, onOpenChange, lead }: AiScriptModalProps) 
 
   const handleRegenerate = () => {
     if (lead) {
+      setIsSaved(false);
       generateScriptMutation.mutate(lead.id);
     }
+  };
+
+  const handleSaveScript = () => {
+    saveScriptMutation.mutate();
   };
 
   return (
@@ -107,6 +143,24 @@ export function AiScriptModal({ open, onOpenChange, lead }: AiScriptModalProps) 
           >
             <RefreshCw className="w-4 h-4 mr-2" />
             Regenerar
+          </Button>
+          <Button
+            variant="outline"
+            onClick={handleSaveScript}
+            disabled={!script || generateScriptMutation.isPending || saveScriptMutation.isPending || isSaved}
+            data-testid="button-save-script"
+          >
+            {isSaved ? (
+              <>
+                <Check className="w-4 h-4 mr-2" />
+                Guardado
+              </>
+            ) : (
+              <>
+                <Save className="w-4 h-4 mr-2" />
+                Guardar
+              </>
+            )}
           </Button>
           <Button
             onClick={handleCopyScript}

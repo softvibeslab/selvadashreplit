@@ -1,5 +1,5 @@
-import { 
-  type Broker, 
+import {
+  type Broker,
   type InsertBroker,
   type Lead,
   type InsertLead,
@@ -11,12 +11,18 @@ import {
   type InsertDiscrepancyAlert,
   type SyncLog,
   type InsertSyncLog,
+  type SavedScript,
+  type InsertSavedScript,
+  type CallHistory,
+  type InsertCallHistory,
   brokers,
   leads,
   activities,
   users,
   discrepancyAlerts,
   syncLogs,
+  savedScripts,
+  callHistory,
 } from "@shared/schema";
 import { randomUUID } from "crypto";
 import { db } from "./db";
@@ -63,6 +69,17 @@ export interface IStorage {
   createSyncLog(log: InsertSyncLog): Promise<SyncLog>;
   updateSyncLog(id: string, updates: Partial<SyncLog>): Promise<SyncLog | undefined>;
   getRecentSyncLogs(limit?: number): Promise<SyncLog[]>;
+
+  // Saved Scripts operations
+  getAllScripts(): Promise<SavedScript[]>;
+  getScriptsByLead(leadId: string): Promise<SavedScript[]>;
+  createScript(script: InsertSavedScript): Promise<SavedScript>;
+  deleteScript(id: string): Promise<boolean>;
+
+  // Call History operations
+  getAllCalls(limit?: number): Promise<CallHistory[]>;
+  getCallsByBroker(brokerId: string): Promise<CallHistory[]>;
+  createCall(call: InsertCallHistory): Promise<CallHistory>;
 }
 
 export class MemStorage implements IStorage {
@@ -236,6 +253,17 @@ export class MemStorage implements IStorage {
   }
   async updateSyncLog(): Promise<SyncLog | undefined> { return undefined; }
   async getRecentSyncLogs(): Promise<SyncLog[]> { return []; }
+  async getAllScripts(): Promise<SavedScript[]> { return []; }
+  async getScriptsByLead(): Promise<SavedScript[]> { return []; }
+  async createScript(script: InsertSavedScript): Promise<SavedScript> {
+    return { ...script, id: randomUUID(), createdAt: new Date() } as SavedScript;
+  }
+  async deleteScript(): Promise<boolean> { return false; }
+  async getAllCalls(): Promise<CallHistory[]> { return []; }
+  async getCallsByBroker(): Promise<CallHistory[]> { return []; }
+  async createCall(call: InsertCallHistory): Promise<CallHistory> {
+    return { ...call, id: randomUUID(), createdAt: new Date() } as CallHistory;
+  }
 
   // Seed initial data
   private seedData() {
@@ -550,6 +578,54 @@ export class DatabaseStorage implements IStorage {
       .from(syncLogs)
       .orderBy(desc(syncLogs.startedAt))
       .limit(limit);
+  }
+
+  // Saved Scripts operations
+  async getAllScripts(): Promise<SavedScript[]> {
+    return await db
+      .select()
+      .from(savedScripts)
+      .orderBy(desc(savedScripts.createdAt));
+  }
+
+  async getScriptsByLead(leadId: string): Promise<SavedScript[]> {
+    return await db
+      .select()
+      .from(savedScripts)
+      .where(eq(savedScripts.leadId, leadId))
+      .orderBy(desc(savedScripts.createdAt));
+  }
+
+  async createScript(script: InsertSavedScript): Promise<SavedScript> {
+    const [created] = await db.insert(savedScripts).values(script).returning();
+    return created;
+  }
+
+  async deleteScript(id: string): Promise<boolean> {
+    const result = await db.delete(savedScripts).where(eq(savedScripts.id, id));
+    return true;
+  }
+
+  // Call History operations
+  async getAllCalls(limit: number = 50): Promise<CallHistory[]> {
+    return await db
+      .select()
+      .from(callHistory)
+      .orderBy(desc(callHistory.createdAt))
+      .limit(limit);
+  }
+
+  async getCallsByBroker(brokerId: string): Promise<CallHistory[]> {
+    return await db
+      .select()
+      .from(callHistory)
+      .where(eq(callHistory.brokerId, brokerId))
+      .orderBy(desc(callHistory.createdAt));
+  }
+
+  async createCall(call: InsertCallHistory): Promise<CallHistory> {
+    const [created] = await db.insert(callHistory).values(call).returning();
+    return created;
   }
 }
 

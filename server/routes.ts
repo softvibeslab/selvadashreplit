@@ -442,10 +442,10 @@ Proporciona:
   });
 
   // Generate AI Script Endpoint
-  app.post("/api/leads/generate-script", async (req, res) => {
+  app.post("/api/leads/generate-script", requireAuth, async (req, res) => {
     try {
-      const { leadId } = req.body;
-      
+      const { leadId, save } = req.body;
+
       if (!leadId) {
         return res.status(400).json({ error: "Lead ID is required" });
       }
@@ -463,10 +463,145 @@ Proporciona:
         aiSentiment: lead.aiSentiment || undefined,
       });
 
+      // Save script to database if requested
+      if (save) {
+        await storage.createScript({
+          leadId: lead.id,
+          leadName: lead.name,
+          content: script,
+          generatedBy: req.sessionUser?.id || null,
+        });
+      }
+
       res.json({ script });
     } catch (error) {
       console.error("Error generating script:", error);
       res.status(500).json({ error: "Failed to generate script" });
+    }
+  });
+
+  // === SAVED SCRIPTS ENDPOINTS ===
+
+  // Get all saved scripts
+  app.get("/api/scripts", requireAuth, async (req, res) => {
+    try {
+      const scripts = await storage.getAllScripts();
+
+      // Enrich with lead data
+      const enrichedScripts = await Promise.all(
+        scripts.map(async (script) => {
+          const lead = await storage.getLead(script.leadId);
+          return {
+            ...script,
+            lead: lead || null,
+          };
+        })
+      );
+
+      res.json(enrichedScripts);
+    } catch (error) {
+      console.error("Error getting scripts:", error);
+      res.status(500).json({ error: "Failed to get scripts" });
+    }
+  });
+
+  // Save a new script
+  app.post("/api/scripts", requireAuth, async (req, res) => {
+    try {
+      const { leadId, leadName, content } = req.body;
+
+      if (!leadId || !content) {
+        return res.status(400).json({ error: "leadId and content are required" });
+      }
+
+      const script = await storage.createScript({
+        leadId,
+        leadName: leadName || "Lead",
+        content,
+        generatedBy: req.sessionUser?.id || null,
+      });
+
+      res.status(201).json(script);
+    } catch (error) {
+      console.error("Error saving script:", error);
+      res.status(500).json({ error: "Failed to save script" });
+    }
+  });
+
+  // Delete a script
+  app.delete("/api/scripts/:id", requireAuth, async (req, res) => {
+    try {
+      const { id } = req.params;
+      await storage.deleteScript(id);
+      res.json({ success: true });
+    } catch (error) {
+      console.error("Error deleting script:", error);
+      res.status(500).json({ error: "Failed to delete script" });
+    }
+  });
+
+  // === CALL HISTORY ENDPOINTS ===
+
+  // Get all calls
+  app.get("/api/calls", requireAuth, async (req, res) => {
+    try {
+      const limit = parseInt(req.query.limit as string) || 50;
+
+      // Filter by broker for non-admin users
+      let calls;
+      if (req.sessionUser?.role === "broker" && req.sessionUser?.brokerId) {
+        calls = await storage.getCallsByBroker(req.sessionUser.brokerId);
+      } else {
+        calls = await storage.getAllCalls(limit);
+      }
+
+      // Enrich with broker data
+      const brokers = await storage.getAllBrokers();
+      const brokerMap = new Map(brokers.map((b) => [b.id, b]));
+
+      const enrichedCalls = calls.map((call) => ({
+        ...call,
+        broker: brokerMap.get(call.brokerId) || null,
+      }));
+
+      res.json(enrichedCalls);
+    } catch (error) {
+      console.error("Error getting calls:", error);
+      res.status(500).json({ error: "Failed to get calls" });
+    }
+  });
+
+  // Get call statistics
+  app.get("/api/calls/stats", requireAuth, async (req, res) => {
+    try {
+      let calls;
+      if (req.sessionUser?.role === "broker" && req.sessionUser?.brokerId) {
+        calls = await storage.getCallsByBroker(req.sessionUser.brokerId);
+      } else {
+        calls = await storage.getAllCalls(1000);
+      }
+
+      // Calculate stats
+      const today = new Date();
+      today.setHours(0, 0, 0, 0);
+
+      const callsToday = calls.filter((c) => new Date(c.createdAt) >= today);
+      const completedCalls = calls.filter((c) => c.status === "completed");
+      const totalDuration = completedCalls.reduce((sum, c) => sum + (c.duration || 0), 0);
+      const avgDuration = completedCalls.length > 0 ? Math.round(totalDuration / completedCalls.length) : 0;
+
+      res.json({
+        totalCalls: calls.length,
+        callsToday: callsToday.length,
+        completedCalls: completedCalls.length,
+        missedCalls: calls.filter((c) => c.status === "missed").length,
+        scheduledCalls: calls.filter((c) => c.status === "scheduled").length,
+        averageDuration: avgDuration,
+        totalDuration,
+      });
+    } catch (error) {
+      console.error("Error getting call stats:", error);
+      res.status(500).json({ error: "Failed to get call stats" });
     }
   });
 

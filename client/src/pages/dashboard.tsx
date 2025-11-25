@@ -6,6 +6,7 @@ import { Leaderboard } from "@/components/leaderboard";
 import { ActivityFeed } from "@/components/activity-feed";
 import { PointsBreakdownChart } from "@/components/points-breakdown";
 import { DateRangePicker } from "@/components/date-range-picker";
+import { AIChat } from "@/components/ai-chat";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -211,13 +212,18 @@ export default function Dashboard() {
         ) : null}
       </div>
 
-      {/* Points Breakdown */}
+      {/* Points Breakdown and AI Chat */}
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
         {breakdownLoading ? (
           <Skeleton className="h-[400px]" />
         ) : breakdown ? (
           <PointsBreakdownChart breakdown={breakdown} />
         ) : null}
+
+        {/* AI Chat Assistant */}
+        <div className="h-[400px]">
+          <AIChat />
+        </div>
       </div>
     </div>
   );
