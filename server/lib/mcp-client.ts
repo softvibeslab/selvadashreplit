@@ -217,7 +217,7 @@ export class GHLMCPClient {
         };
       }
 
-      console.log(`[GHL MCP] Tool call successful. Result keys:`, Object.keys(jsonRpcResponse.result || {}).substring(0, 100));
+      console.log(`[GHL MCP] Tool call successful. Result keys:`, Object.keys(jsonRpcResponse.result || {}).join(', '));
       // Return the result from JSON-RPC response
       return { success: true, data: jsonRpcResponse.result };
     } catch (error) {
@@ -235,7 +235,42 @@ export class GHLMCPClient {
       locationId: this.locationId,
       limit,
     });
-    return result.success ? (result.data?.contacts || []) : [];
+    
+    if (!result.success) {
+      console.warn("[GHL MCP] getContacts failed:", result.error);
+      return [];
+    }
+
+    // Extract contacts from nested SSE response
+    let contacts: GHLContact[] = [];
+    try {
+      const data = result.data;
+      
+      // Handle the nested SSE format where data comes in content array
+      if (data?.content && Array.isArray(data.content)) {
+        for (const item of data.content) {
+          if (item.type === "text" && typeof item.text === "string") {
+            try {
+              const parsed = JSON.parse(item.text);
+              if (parsed.data?.contacts && Array.isArray(parsed.data.contacts)) {
+                contacts = parsed.data.contacts;
+                console.log(`[GHL MCP] Extracted ${contacts.length} contacts from SSE`);
+                break;
+              }
+            } catch (e) {
+              console.warn("[GHL MCP] Failed to parse SSE text field:", e);
+            }
+          }
+        }
+      } else if (data?.contacts && Array.isArray(data.contacts)) {
+        // Direct format
+        contacts = data.contacts;
+      }
+    } catch (e) {
+      console.error("[GHL MCP] Error extracting contacts:", e);
+    }
+
+    return contacts;
   }
 
   async getContact(contactId: string): Promise<GHLContact | null> {
@@ -294,7 +329,42 @@ export class GHLMCPClient {
       locationId: this.locationId,
       ...criteria,
     });
-    return result.success ? (result.data?.opportunities || []) : [];
+
+    if (!result.success) {
+      console.warn("[GHL MCP] searchOpportunities failed:", result.error);
+      return [];
+    }
+
+    // Extract opportunities from nested SSE response
+    let opportunities: GHLOpportunity[] = [];
+    try {
+      const data = result.data;
+
+      // Handle the nested SSE format where data comes in content array
+      if (data?.content && Array.isArray(data.content)) {
+        for (const item of data.content) {
+          if (item.type === "text" && typeof item.text === "string") {
+            try {
+              const parsed = JSON.parse(item.text);
+              if (parsed.data?.opportunities && Array.isArray(parsed.data.opportunities)) {
+                opportunities = parsed.data.opportunities;
+                console.log(`[GHL MCP] Extracted ${opportunities.length} opportunities from SSE`);
+                break;
+              }
+            } catch (e) {
+              console.warn("[GHL MCP] Failed to parse SSE text field:", e);
+            }
+          }
+        }
+      } else if (data?.opportunities && Array.isArray(data.opportunities)) {
+        // Direct format
+        opportunities = data.opportunities;
+      }
+    } catch (e) {
+      console.error("[GHL MCP] Error extracting opportunities:", e);
+    }
+
+    return opportunities;
   }
 
   async getOpportunity(opportunityId: string): Promise<GHLOpportunity | null> {
@@ -314,7 +384,30 @@ export class GHLMCPClient {
     const result = await this.callTool("opportunities_get-pipelines", {
       locationId: this.locationId,
     });
-    return result.success ? (result.data?.pipelines || []) : [];
+
+    if (!result.success) return [];
+
+    // Extract pipelines from nested SSE response
+    let pipelines: any[] = [];
+    try {
+      const data = result.data;
+      if (data?.content && Array.isArray(data.content)) {
+        for (const item of data.content) {
+          if (item.type === "text" && typeof item.text === "string") {
+            try {
+              const parsed = JSON.parse(item.text);
+              if (parsed.data?.pipelines && Array.isArray(parsed.data.pipelines)) {
+                pipelines = parsed.data.pipelines;
+                break;
+              }
+            } catch (e) {}
+          }
+        }
+      } else if (data?.pipelines && Array.isArray(data.pipelines)) {
+        pipelines = data.pipelines;
+      }
+    } catch (e) {}
+    return pipelines;
   }
 
   // Conversation Operations
@@ -326,7 +419,30 @@ export class GHLMCPClient {
       locationId: this.locationId,
       ...filters,
     });
-    return result.success ? (result.data?.conversations || []) : [];
+
+    if (!result.success) return [];
+
+    // Extract conversations from nested SSE response
+    let conversations: GHLConversation[] = [];
+    try {
+      const data = result.data;
+      if (data?.content && Array.isArray(data.content)) {
+        for (const item of data.content) {
+          if (item.type === "text" && typeof item.text === "string") {
+            try {
+              const parsed = JSON.parse(item.text);
+              if (parsed.data?.conversations && Array.isArray(parsed.data.conversations)) {
+                conversations = parsed.data.conversations;
+                break;
+              }
+            } catch (e) {}
+          }
+        }
+      } else if (data?.conversations && Array.isArray(data.conversations)) {
+        conversations = data.conversations;
+      }
+    } catch (e) {}
+    return conversations;
   }
 
   async getMessages(conversationId: string): Promise<any[]> {
