@@ -44,7 +44,10 @@ export default function Dashboard() {
   });
 
   const syncMutation = useMutation({
-    mutationFn: () => apiRequest("/api/ghl/sync", "POST", {}),
+    mutationFn: async () => {
+      const res = await apiRequest("POST", "/api/ghl/sync", {});
+      return await res.json();
+    },
     onSuccess: (data: any) => {
       toast({
         title: "Sincronización completada",
