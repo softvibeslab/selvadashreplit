@@ -1,0 +1,214 @@
+Top 21 Tools Available
+Below is the initial set of tools your AI agents can use today:
+
+#
+
+Tool
+
+Endpoint
+
+Description
+
+1
+
+Get Calendar Events
+
+calendars_get-calendar-events
+
+Get calendar events using userId, groupId, or calendarId.
+
+2
+
+Get Appointment Notes
+
+calendars_get-appointment-notes
+
+Retrieve notes for a specific appointment.
+
+3
+
+Get All Tasks
+
+contacts_get-all-tasks
+
+Retrieve all tasks for a contact.
+
+4
+
+Add Tags
+
+contacts_add-tags
+
+Add tags to a contact.
+
+5
+
+Remove Tags
+
+contacts_remove-tags
+
+Remove tags from a contact.
+
+6
+
+Get Contact
+
+contacts_get-contact
+
+Fetch contact details.
+
+7
+
+Update Contact
+
+contacts_update-contact
+
+Update a contact.
+
+8
+
+Upsert Contact
+
+contacts_upsert-contact
+
+Update or create a contact.
+
+9
+
+Create Contact
+
+contacts_create-contact
+
+Create a new contact.
+
+10
+
+Get Contacts
+
+contacts_get-contacts
+
+Fetch all contacts.
+
+11
+
+Search Conversation
+
+conversations_search-conversation
+
+Search/filter/sort conversations.
+
+12
+
+Get Messages
+
+conversations_get-messages
+
+Retrieve messages by conversation ID.
+
+13
+
+Send a New Message
+
+conversations_send-a-new-message
+
+Send a message to a conversation thread.
+
+14
+
+Get Location
+
+locations_get-location
+
+Get location details by ID.
+
+15
+
+Get Custom Fields
+
+locations_get-custom-fields
+
+Retrieve custom field definitions for a location.
+
+16
+
+Search Opportunity
+
+opportunities_search-opportunity
+
+Search for opportunities by criteria.
+
+17
+
+Get Pipelines
+
+opportunities_get-pipelines
+
+Fetch all opportunity pipelines.
+
+18
+
+Get Opportunity
+
+opportunities_get-opportunity
+
+Fetch opportunity details by ID.
+
+19
+
+Update Opportunity
+
+opportunities_update-opportunity
+
+Update opportunity details.
+
+20
+
+Get Order by ID
+
+payments_get-order-by-id
+
+Retrieve payment order details.
+
+21
+
+List Transactions
+
+payments_list-transactions
+
+Fetch paginated list of transactions.
+
+How To Set Up the MCP Server
+
+Step 1: Configure Your Agent/Client
+Add the MCP endpoint and headers to your agent configuration:
+
+json
+
+CopyEdit
+
+{
+
+  "mcpServers": {
+
+    "prod-ghl-mcp": {
+
+      "url": "https://services.leadconnectorhq.com/mcp/",
+
+      "headers": {
+
+        "Authorization": "Bearer <your-token>",
+
+        "locationId": "<sub-account-id>"
+
+      }
+
+    }
+
+  }
+
+}
+
+
+
+Step 2: Get Your Private Integration Token (PIT)
+Go to Settings → Private Integrations in your GoHighLevel location.
