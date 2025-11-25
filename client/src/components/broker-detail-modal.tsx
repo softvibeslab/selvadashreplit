@@ -357,27 +357,30 @@ export function BrokerDetailModal({ brokerId, brokerName, isOpen, onClose }: Bro
                   </CardHeader>
                   <CardContent>
                     <div className="space-y-2">
-                      {stats.recentActivities.slice(0, 5).map((activity, index) => (
-                        <div 
-                          key={activity.id || index}
-                          className="flex items-center justify-between py-2 border-b border-border/50 last:border-0"
-                        >
-                          <div>
-                            <span className="text-sm">{activity.description}</span>
-                            <div className="text-xs text-muted-foreground">
-                              {new Date(activity.createdAt).toLocaleDateString("es-MX", {
-                                day: "numeric",
-                                month: "short",
-                                hour: "2-digit",
-                                minute: "2-digit",
-                              })}
+                      {stats.recentActivities.slice(0, 5).map((activity, index) => {
+                        const isFromGHL = activity.description.includes("(de GHL)");
+                        return (
+                          <div 
+                            key={activity.id || index}
+                            className="flex items-center justify-between py-2 border-b border-border/50 last:border-0"
+                          >
+                            <div>
+                              <span className="text-sm">{activity.description}</span>
+                              <div className="text-xs text-muted-foreground">
+                                {isFromGHL ? "Sincronizado de GHL" : new Date(activity.createdAt).toLocaleDateString("es-MX", {
+                                  day: "numeric",
+                                  month: "short",
+                                  hour: "2-digit",
+                                  minute: "2-digit",
+                                })}
+                              </div>
                             </div>
+                            <Badge className="bg-primary text-primary-foreground">
+                              +{activity.pointsAwarded} pts
+                            </Badge>
                           </div>
-                          <Badge className="bg-primary text-primary-foreground">
-                            +{activity.pointsAwarded} pts
-                          </Badge>
-                        </div>
-                      ))}
+                        );
+                      })}
                     </div>
                   </CardContent>
                 </Card>
