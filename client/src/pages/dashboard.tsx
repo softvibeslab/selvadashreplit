@@ -1,37 +1,62 @@
 import { useQuery, useMutation } from "@tanstack/react-query";
-import { useCallback } from "react";
+import { useCallback, useEffect } from "react";
 import { Target, TrendingUp, Users, RefreshCw } from "lucide-react";
 import { KpiCard } from "@/components/kpi-card";
 import { Leaderboard } from "@/components/leaderboard";
 import { ActivityFeed } from "@/components/activity-feed";
 import { PointsBreakdownChart } from "@/components/points-breakdown";
+import { DateRangePicker } from "@/components/date-range-picker";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { useWebSocket } from "@/hooks/use-websocket";
 import { useToast } from "@/hooks/use-toast";
 import { queryClient, apiRequest } from "@/lib/queryClient";
+import { useDateStore, formatDateForApi } from "@/lib/date-store";
 import { formatDistanceToNow } from "date-fns";
 import { es } from "date-fns/locale";
 import type { DashboardStats, LeaderboardEntry, PointsBreakdown, Activity, Broker } from "@shared/schema";
 
 export default function Dashboard() {
   const { toast } = useToast();
+  const { dateRange } = useDateStore();
+  
+  const dateParams = `?startDate=${formatDateForApi(dateRange.startDate)}&endDate=${formatDateForApi(dateRange.endDate)}`;
 
   const { data: stats, isLoading: statsLoading } = useQuery<DashboardStats>({
-    queryKey: ["/api/dashboard/stats"],
+    queryKey: ["/api/dashboard/stats", dateRange.startDate.toISOString(), dateRange.endDate.toISOString()],
+    queryFn: async () => {
+      const res = await fetch(`/api/dashboard/stats${dateParams}`, { credentials: "include" });
+      if (!res.ok) throw new Error("Failed to fetch stats");
+      return res.json();
+    },
   });
 
   const { data: leaderboard, isLoading: leaderboardLoading } = useQuery<LeaderboardEntry[]>({
-    queryKey: ["/api/dashboard/leaderboard"],
+    queryKey: ["/api/dashboard/leaderboard", dateRange.startDate.toISOString(), dateRange.endDate.toISOString()],
+    queryFn: async () => {
+      const res = await fetch(`/api/dashboard/leaderboard${dateParams}`, { credentials: "include" });
+      if (!res.ok) throw new Error("Failed to fetch leaderboard");
+      return res.json();
+    },
   });
 
   const { data: breakdown, isLoading: breakdownLoading } = useQuery<PointsBreakdown>({
-    queryKey: ["/api/dashboard/breakdown"],
+    queryKey: ["/api/dashboard/breakdown", dateRange.startDate.toISOString(), dateRange.endDate.toISOString()],
+    queryFn: async () => {
+      const res = await fetch(`/api/dashboard/breakdown${dateParams}`, { credentials: "include" });
+      if (!res.ok) throw new Error("Failed to fetch breakdown");
+      return res.json();
+    },
   });
 
   const { data: activities, isLoading: activitiesLoading } = useQuery<(Activity & { broker?: Broker })[]>({
-    queryKey: ["/api/dashboard/activities"],
+    queryKey: ["/api/dashboard/activities", dateRange.startDate.toISOString(), dateRange.endDate.toISOString()],
+    queryFn: async () => {
+      const res = await fetch(`/api/dashboard/activities${dateParams}`, { credentials: "include" });
+      if (!res.ok) throw new Error("Failed to fetch activities");
+      return res.json();
+    },
   });
 
   const { data: syncStatus } = useQuery<{
@@ -53,7 +78,13 @@ export default function Dashboard() {
         title: "Sincronización completada",
         description: `${data.contactsSynced || 0} contactos y ${data.opportunitiesSynced || 0} oportunidades sincronizados`,
       });
-      queryClient.invalidateQueries({ queryKey: ["/api/dashboard"] });
+      // Invalidate all dashboard queries (prefix match handles date-parameterized keys)
+      queryClient.invalidateQueries({ 
+        predicate: (query) => {
+          const key = query.queryKey[0];
+          return typeof key === 'string' && key.startsWith('/api/dashboard/');
+        }
+      });
       queryClient.invalidateQueries({ queryKey: ["/api/leads"] });
       queryClient.invalidateQueries({ queryKey: ["/api/ghl/sync/status"] });
       queryClient.invalidateQueries({ queryKey: ["/api/system/health"] });
@@ -70,11 +101,13 @@ export default function Dashboard() {
   // WebSocket connection for real-time activity updates
   const handleWebSocketMessage = useCallback((message: any) => {
     if (message.type === "activity") {
-      // Invalidate queries to refresh data
-      queryClient.invalidateQueries({ queryKey: ["/api/dashboard/activities"] });
-      queryClient.invalidateQueries({ queryKey: ["/api/dashboard/stats"] });
-      queryClient.invalidateQueries({ queryKey: ["/api/dashboard/leaderboard"] });
-      queryClient.invalidateQueries({ queryKey: ["/api/dashboard/breakdown"] });
+      // Invalidate all dashboard queries (prefix match handles date-parameterized keys)
+      queryClient.invalidateQueries({ 
+        predicate: (query) => {
+          const key = query.queryKey[0];
+          return typeof key === 'string' && key.startsWith('/api/dashboard/');
+        }
+      });
     }
   }, []);
 
@@ -90,6 +123,7 @@ export default function Dashboard() {
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-3">
+          <DateRangePicker />
           {syncStatus?.lastSyncTime && (
             <div className="text-sm text-muted-foreground" data-testid="text-last-sync">
               Última sincronización:{" "}

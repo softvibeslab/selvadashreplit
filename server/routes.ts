@@ -108,11 +108,36 @@ export async function registerRoutes(app: Express): Promise<Server> {
     res.json(req.sessionUser || null);
   });
 
+  // Helper function to parse date range from query params
+  function parseDateRange(req: any): { startDate: Date | null; endDate: Date | null } {
+    const { startDate, endDate } = req.query;
+    return {
+      startDate: startDate ? new Date(startDate as string) : null,
+      endDate: endDate ? new Date(endDate as string) : null,
+    };
+  }
+  
+  // Helper function to filter activities by date range
+  function filterActivitiesByDateRange(activities: Activity[], startDate: Date | null, endDate: Date | null): Activity[] {
+    if (!startDate && !endDate) return activities;
+    
+    return activities.filter(activity => {
+      const activityDate = new Date(activity.createdAt);
+      if (startDate && activityDate < startDate) return false;
+      if (endDate && activityDate > endDate) return false;
+      return true;
+    });
+  }
+
   // Dashboard Stats Endpoint
   app.get("/api/dashboard/stats", requireAuth, async (req, res) => {
     try {
+      const { startDate, endDate } = parseDateRange(req);
       const brokers = await storage.getAllBrokers();
       let activities = await storage.getAllActivities();
+
+      // Filter by date range
+      activities = filterActivitiesByDateRange(activities, startDate, endDate);
 
       // Filter activities based on user role
       if (req.sessionUser?.role === "broker" && req.sessionUser?.brokerId) {
@@ -150,8 +175,12 @@ export async function registerRoutes(app: Express): Promise<Server> {
   // Leaderboard Endpoint
   app.get("/api/dashboard/leaderboard", requireAuth, async (req, res) => {
     try {
+      const { startDate, endDate } = parseDateRange(req);
       const brokers = await storage.getAllBrokers();
-      const activities = await storage.getAllActivities();
+      let activities = await storage.getAllActivities();
+      
+      // Filter by date range
+      activities = filterActivitiesByDateRange(activities, startDate, endDate);
 
       // Calculate points for each broker
       const brokerPoints = new Map<string, number>();
@@ -183,7 +212,11 @@ export async function registerRoutes(app: Express): Promise<Server> {
   // Points Breakdown Endpoint
   app.get("/api/dashboard/breakdown", requireAuth, async (req, res) => {
     try {
+      const { startDate, endDate } = parseDateRange(req);
       let activities = await storage.getAllActivities();
+      
+      // Filter by date range
+      activities = filterActivitiesByDateRange(activities, startDate, endDate);
 
       // Filter activities based on user role
       if (req.sessionUser?.role === "broker" && req.sessionUser?.brokerId) {
@@ -213,7 +246,14 @@ export async function registerRoutes(app: Express): Promise<Server> {
   // Recent Activities Endpoint
   app.get("/api/dashboard/activities", requireAuth, async (req, res) => {
     try {
-      let activities = await storage.getAllActivities(20);
+      const { startDate, endDate } = parseDateRange(req);
+      let activities = await storage.getAllActivities();
+      
+      // Filter by date range first
+      activities = filterActivitiesByDateRange(activities, startDate, endDate);
+      
+      // Limit to 20 most recent within the range
+      activities = activities.slice(0, 20);
       
       // Filter activities based on user role
       if (req.sessionUser?.role === "broker" && req.sessionUser?.brokerId) {
