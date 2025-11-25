@@ -199,6 +199,12 @@ Points awarded for broker activities per official documentation:
 - **Dashboard UI**: Sync button with loading states, last sync timestamp, live GHL status badge
 - **System Health**: Real-time connection monitoring with query invalidation
 - **SSE Parser WORKING**: Successfully parsing 3-level nested SSE responses from GHL MCP (20 contacts, 20 opportunities syncing)
+- **CRITICAL FIX (Nov 25, 2025)**: Broker assignment mapping corrected
+  - Added `ghlContactId` field to leads table for GHL contact mapping
+  - Activities now assigned to correct broker via lead's `assignedTo` field
+  - No more random broker assignment; activities only created for leads with assigned brokers
+  - Duplicate detection per `activityType` allows opportunity stage transitions (e.g., presentación→apartado→venta)
+  - Local lead UUID used for activity linking instead of GHL contact ID
 
 ### AI Orchestration System ✅ **NEW**
 - **Claude Integration**: Anthropic Claude Sonnet 4 via Replit AI Integrations (no API key required)
