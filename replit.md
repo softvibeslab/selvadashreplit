@@ -141,7 +141,12 @@ Points awarded for broker activities per official documentation:
 - `GET /api/dashboard/activities` - Recent activities (limit 20)
 
 **Leads:**
-- `GET /api/leads` - All leads with AI scoring
+- `GET /api/leads` - All leads with AI scoring and filters
+  - Query params: `startDate`, `endDate`, `brokerId`, `pipelineStage`
+  - Role-based: Brokers only see their assigned leads
+- `GET /api/leads/:id` - Single lead details
+- `GET /api/leads/:id/analysis` - AI-powered conversation analysis (Claude)
+- `PATCH /api/leads/:id/notes` - Update lead notes
 - `POST /api/leads/generate-script` - Generate AI sales script
 
 **System:**
@@ -226,6 +231,28 @@ Points awarded for broker activities per official documentation:
 - Sync button functional with proper loading states and toast notifications
 - SystemHealth widget refreshes correctly after sync attempts
 - GHL sync successfully invalidates AI cache
+
+### Lead Cards System ✅ **NEW (Nov 25, 2025)**
+- **Extended Schema**: Added pipelineStage, interests (JSONB), notes, nextAction fields, aiKeyPoints, conversationSummary
+- **LeadCard Component**: 
+  - AI intent score with color coding (green >70%, yellow 40-70%, red <40%)
+  - Communication channel buttons (WhatsApp, Call, Email, Calendar)
+  - Source and status badges
+  - Quick action buttons disabled when data unavailable
+- **LeadDetailModal Component**:
+  - Lead information panel with editable notes
+  - AI Analysis section with sentiment, intent score, key points
+  - Graceful error handling when AI not available
+  - Quick actions (WhatsApp deeplink, tel:, mailto:)
+- **Leads Page Redesigned**:
+  - Filter bar with date range picker, broker dropdown, pipeline stage dropdown
+  - Stats cards (Total Leads, Calificados, Alta Intención)
+  - Responsive grid layout with toggle to list view
+  - Role-based filtering (brokers see only their leads)
+- **API Endpoints**:
+  - GET /api/leads with filter support
+  - GET /api/leads/:id/analysis for Claude-powered conversation analysis
+  - PATCH /api/leads/:id/notes for notes updates
 
 ## Next Phase (Immediate Priority)
 1. **Frontend AI Chat Interface** - Query box in dashboard for natural language questions
