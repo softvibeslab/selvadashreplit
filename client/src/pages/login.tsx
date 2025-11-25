@@ -29,7 +29,8 @@ export default function Login() {
           title: "Login exitoso",
           description: "Bienvenido a Selva Dentro",
         });
-        setLocation("/");
+        // Recargar la página para que React Query vuelva a cargar el user
+        window.location.href = "/";
       } else {
         const error = await res.json();
         toast({

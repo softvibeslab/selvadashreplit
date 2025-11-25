@@ -61,12 +61,14 @@ export async function registerRoutes(app: Express): Promise<Server> {
         brokerId: user.brokerId || undefined,
       });
 
-      // Set cookie with credentials - use Secure for production
-      const isProduction = process.env.NODE_ENV === "production";
-      res.setHeader(
-        "Set-Cookie",
-        `sessionId=${sessionId}; Path=/; HttpOnly; SameSite=Lax; Max-Age=604800${isProduction ? "; Secure" : ""}`
-      );
+      // Set cookie - use SameSite=None + Secure for HTTPS proxies like Replit
+      res.cookie("sessionId", sessionId, {
+        httpOnly: true,
+        secure: true, // HTTPS required for SameSite=None
+        sameSite: "none", // Required for cross-origin requests through Replit proxy
+        maxAge: 604800000, // 7 days in milliseconds
+        path: "/",
+      });
       console.log(`[Auth] Login successful for ${email}, sessionId: ${sessionId.substring(0, 10)}...`);
       res.json({ success: true, user });
     } catch (error) {
@@ -85,7 +87,13 @@ export async function registerRoutes(app: Express): Promise<Server> {
         destroySession(sessionId);
       }
 
-      res.setHeader("Set-Cookie", "sessionId=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0");
+      res.cookie("sessionId", "", {
+        httpOnly: true,
+        secure: true,
+        sameSite: "none",
+        maxAge: 0,
+        path: "/",
+      });
       res.json({ success: true });
     } catch (error) {
       console.error("Error logging out:", error);

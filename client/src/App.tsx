@@ -52,7 +52,10 @@ function AppContent() {
   };
 
   const handleLogout = async () => {
-    await fetch("/api/auth/logout", { method: "POST" });
+    await fetch("/api/auth/logout", { 
+      method: "POST",
+      credentials: "include",
+    });
     window.location.href = "/login";
   };
 
@@ -95,24 +98,28 @@ function AppContent() {
 }
 
 function ProtectedRouter() {
-  const [location] = useLocation();
-  const { data: user, isLoading } = useQuery<SessionUser>({
+  const [location, setLocation] = useLocation();
+  const { data: user, isLoading } = useQuery<SessionUser | null>({
     queryKey: ["/api/auth/me"],
+    retry: false,
   });
 
-  // Si está en la página de login, siempre mostrar login
+  // Si está en la página de login, mostrar solo login
   if (location === "/login") {
-    return <Router />;
+    return <Login />;
   }
 
-  // Si está cargando y no en login, mostrar login
+  // Mientras carga, mostrar login
   if (isLoading) {
-    return <Router />;
+    return <Login />;
   }
 
-  // Si no hay usuario, mostrar login
+  // Si no hay usuario, redirigir a login
   if (!user) {
-    return <Router />;
+    if (location !== "/login") {
+      setLocation("/login");
+    }
+    return <Login />;
   }
 
   // Si hay usuario, mostrar dashboard
