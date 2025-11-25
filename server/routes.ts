@@ -741,6 +741,23 @@ Responde SOLO con un JSON array de strings con las sugerencias en español:`;
       });
       const healthScore = Math.max(0, maxPenalty - penalty);
 
+      // Automatically create alerts for critical discrepancies
+      const createAlerts = req.query.createAlerts === "true";
+      if (createAlerts && discrepancies.length > 0) {
+        for (const d of discrepancies) {
+          if (d.severity === "error") {
+            await storage.createAlert({
+              alertType: "count_mismatch",
+              severity: "critical",
+              entity: d.entity,
+              localValue: JSON.stringify(d.localValue),
+              ghlValue: JSON.stringify(d.ghlValue),
+              message: d.suggestion,
+            });
+          }
+        }
+      }
+
       res.json({
         timestamp: new Date().toISOString(),
         ghlConnected: ghlClient?.isConnected || false,
@@ -757,6 +774,78 @@ Responde SOLO con un JSON array de strings con las sugerencias en español:`;
     } catch (error) {
       console.error("Error running validation:", error);
       res.status(500).json({ error: "Failed to run validation" });
+    }
+  });
+
+  // === DISCREPANCY ALERTS ENDPOINTS ===
+  
+  // Get all open alerts (admin only)
+  app.get("/api/alerts", requireAdmin, async (req, res) => {
+    try {
+      const alerts = await storage.getOpenAlerts();
+      res.json(alerts);
+    } catch (error) {
+      console.error("Error getting alerts:", error);
+      res.status(500).json({ error: "Failed to get alerts" });
+    }
+  });
+  
+  // Get alert history (admin only)
+  app.get("/api/alerts/history", requireAdmin, async (req, res) => {
+    try {
+      const limit = parseInt(req.query.limit as string) || 50;
+      const alerts = await storage.getAllAlerts(limit);
+      res.json(alerts);
+    } catch (error) {
+      console.error("Error getting alert history:", error);
+      res.status(500).json({ error: "Failed to get alert history" });
+    }
+  });
+  
+  // Resolve an alert (admin only)
+  app.post("/api/alerts/:id/resolve", requireAdmin, async (req, res) => {
+    try {
+      const { id } = req.params;
+      const userId = req.sessionUser?.id;
+      
+      if (!userId) {
+        return res.status(401).json({ error: "User not found" });
+      }
+      
+      const resolved = await storage.resolveAlert(id, userId);
+      if (!resolved) {
+        return res.status(404).json({ error: "Alert not found" });
+      }
+      
+      res.json(resolved);
+    } catch (error) {
+      console.error("Error resolving alert:", error);
+      res.status(500).json({ error: "Failed to resolve alert" });
+    }
+  });
+  
+  // Create alert manually or from validation (admin only)
+  app.post("/api/alerts", requireAdmin, async (req, res) => {
+    try {
+      const alert = await storage.createAlert(req.body);
+      res.status(201).json(alert);
+    } catch (error) {
+      console.error("Error creating alert:", error);
+      res.status(500).json({ error: "Failed to create alert" });
+    }
+  });
+  
+  // === SYNC LOGS ENDPOINTS ===
+  
+  // Get recent sync logs (admin only)
+  app.get("/api/sync/logs", requireAdmin, async (req, res) => {
+    try {
+      const limit = parseInt(req.query.limit as string) || 20;
+      const logs = await storage.getRecentSyncLogs(limit);
+      res.json(logs);
+    } catch (error) {
+      console.error("Error getting sync logs:", error);
+      res.status(500).json({ error: "Failed to get sync logs" });
     }
   });
 

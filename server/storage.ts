@@ -7,10 +7,16 @@ import {
   type InsertActivity,
   type User,
   type InsertUser,
+  type DiscrepancyAlert,
+  type InsertDiscrepancyAlert,
+  type SyncLog,
+  type InsertSyncLog,
   brokers,
   leads,
   activities,
   users,
+  discrepancyAlerts,
+  syncLogs,
 } from "@shared/schema";
 import { randomUUID } from "crypto";
 import { db } from "./db";
@@ -36,6 +42,17 @@ export interface IStorage {
   // User operations
   getUserByEmail(email: string): Promise<User | undefined>;
   createUser(user: InsertUser): Promise<User>;
+  
+  // Discrepancy Alert operations
+  getOpenAlerts(): Promise<DiscrepancyAlert[]>;
+  getAllAlerts(limit?: number): Promise<DiscrepancyAlert[]>;
+  createAlert(alert: InsertDiscrepancyAlert): Promise<DiscrepancyAlert>;
+  resolveAlert(id: string, resolvedBy: string): Promise<DiscrepancyAlert | undefined>;
+  
+  // Sync Log operations
+  createSyncLog(log: InsertSyncLog): Promise<SyncLog>;
+  updateSyncLog(id: string, updates: Partial<SyncLog>): Promise<SyncLog | undefined>;
+  getRecentSyncLogs(limit?: number): Promise<SyncLog[]>;
 }
 
 export class MemStorage implements IStorage {
@@ -162,6 +179,19 @@ export class MemStorage implements IStorage {
     this.users.set(id, user);
     return user;
   }
+  
+  // Stub implementations for MemStorage (not used in production)
+  async getOpenAlerts(): Promise<DiscrepancyAlert[]> { return []; }
+  async getAllAlerts(): Promise<DiscrepancyAlert[]> { return []; }
+  async createAlert(alert: InsertDiscrepancyAlert): Promise<DiscrepancyAlert> {
+    return { ...alert, id: randomUUID(), createdAt: new Date() } as DiscrepancyAlert;
+  }
+  async resolveAlert(): Promise<DiscrepancyAlert | undefined> { return undefined; }
+  async createSyncLog(log: InsertSyncLog): Promise<SyncLog> {
+    return { ...log, id: randomUUID() } as SyncLog;
+  }
+  async updateSyncLog(): Promise<SyncLog | undefined> { return undefined; }
+  async getRecentSyncLogs(): Promise<SyncLog[]> { return []; }
 
   // Seed initial data
   private seedData() {
@@ -375,6 +405,60 @@ export class DatabaseStorage implements IStorage {
   async createUser(insertUser: InsertUser): Promise<User> {
     const [user] = await db.insert(users).values(insertUser).returning();
     return user;
+  }
+  
+  // Discrepancy Alert operations
+  async getOpenAlerts(): Promise<DiscrepancyAlert[]> {
+    return await db
+      .select()
+      .from(discrepancyAlerts)
+      .where(eq(discrepancyAlerts.resolved, 0))
+      .orderBy(desc(discrepancyAlerts.createdAt));
+  }
+  
+  async getAllAlerts(limit?: number): Promise<DiscrepancyAlert[]> {
+    const query = db.select().from(discrepancyAlerts).orderBy(desc(discrepancyAlerts.createdAt));
+    if (limit) {
+      return await query.limit(limit);
+    }
+    return await query;
+  }
+  
+  async createAlert(alert: InsertDiscrepancyAlert): Promise<DiscrepancyAlert> {
+    const [created] = await db.insert(discrepancyAlerts).values(alert).returning();
+    return created;
+  }
+  
+  async resolveAlert(id: string, resolvedBy: string): Promise<DiscrepancyAlert | undefined> {
+    const [updated] = await db
+      .update(discrepancyAlerts)
+      .set({ resolved: 1, resolvedBy, resolvedAt: new Date() })
+      .where(eq(discrepancyAlerts.id, id))
+      .returning();
+    return updated || undefined;
+  }
+  
+  // Sync Log operations
+  async createSyncLog(log: InsertSyncLog): Promise<SyncLog> {
+    const [created] = await db.insert(syncLogs).values(log).returning();
+    return created;
+  }
+  
+  async updateSyncLog(id: string, updates: Partial<SyncLog>): Promise<SyncLog | undefined> {
+    const [updated] = await db
+      .update(syncLogs)
+      .set(updates)
+      .where(eq(syncLogs.id, id))
+      .returning();
+    return updated || undefined;
+  }
+  
+  async getRecentSyncLogs(limit: number = 20): Promise<SyncLog[]> {
+    return await db
+      .select()
+      .from(syncLogs)
+      .orderBy(desc(syncLogs.startedAt))
+      .limit(limit);
   }
 }
 

@@ -221,6 +221,26 @@ export const insertSyncLogSchema = createInsertSchema(syncLogs).omit({ id: true 
 export type InsertSyncLog = z.infer<typeof insertSyncLogSchema>;
 export type SyncLog = typeof syncLogs.$inferSelect;
 
+// Discrepancy Alerts Schema - Track data inconsistencies between GHL and local DB
+export const discrepancyAlerts = pgTable("discrepancy_alerts", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  alertType: text("alert_type").notNull(), // "missing_lead" | "missing_activity" | "point_mismatch" | "count_mismatch"
+  severity: text("severity").notNull().default("warning"), // "info" | "warning" | "critical"
+  entity: text("entity").notNull(), // "lead" | "activity" | "broker" | "opportunity"
+  entityId: varchar("entity_id"), // The ID of the entity in question
+  localValue: text("local_value"), // What our DB has
+  ghlValue: text("ghl_value"), // What GHL has
+  message: text("message").notNull(), // Human-readable description
+  resolved: integer("resolved").notNull().default(0), // 0 = open, 1 = resolved
+  resolvedBy: varchar("resolved_by"), // User ID who resolved
+  resolvedAt: timestamp("resolved_at"),
+  createdAt: timestamp("created_at").notNull().default(sql`now()`),
+});
+
+export const insertDiscrepancyAlertSchema = createInsertSchema(discrepancyAlerts).omit({ id: true, createdAt: true });
+export type InsertDiscrepancyAlert = z.infer<typeof insertDiscrepancyAlertSchema>;
+export type DiscrepancyAlert = typeof discrepancyAlerts.$inferSelect;
+
 // AI Cache Schema - Semantic cache for AI-processed queries
 export const aiCache = pgTable("ai_cache", {
   id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
