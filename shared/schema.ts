@@ -66,6 +66,7 @@ export const leads = pgTable("leads", {
   aiIntent: real("ai_intent"),
   aiSentiment: text("ai_sentiment"),
   assignedTo: varchar("assigned_to"),
+  ghlContactId: text("ghl_contact_id"), // GoHighLevel contact ID for sync mapping
   createdAt: timestamp("created_at").notNull().default(sql`now()`),
   updatedAt: timestamp("updated_at").notNull().default(sql`now()`),
 });

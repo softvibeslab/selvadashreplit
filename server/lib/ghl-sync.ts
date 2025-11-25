@@ -113,9 +113,10 @@ export class GHLSyncService {
   }
 
   private async syncContactToLead(contact: GHLContact): Promise<void> {
-    // Check if lead already exists by GHL contact ID
+    // Check if lead already exists by GHL contact ID or email/phone
     const existingLeads = await storage.getAllLeads();
     const existing = existingLeads.find(l => 
+      l.ghlContactId === contact.id || // Match by GHL ID first
       l.email === contact.email || 
       l.phone === contact.phone
     );
@@ -148,49 +149,109 @@ export class GHLSyncService {
       budget: null,
       aiIntent,
       aiSentiment,
-      assignedTo: null,
+      assignedTo: existing?.assignedTo || null, // Preserve existing assignment
+      ghlContactId: contact.id, // Store GHL contact ID for opportunity mapping
     };
 
     if (existing) {
-      // Update existing lead
+      // Update existing lead, preserve broker assignment
       await storage.updateLead(existing.id, leadData);
+      console.log(`[GHL Sync] Updated lead ${name} (GHL: ${contact.id})`);
     } else {
-      // Create new lead
+      // Create new lead with GHL contact ID
       await storage.createLead(leadData);
+      console.log(`[GHL Sync] Created lead ${name} (GHL: ${contact.id})`);
     }
   }
 
   private async syncOpportunityToActivity(opp: GHLOpportunity): Promise<void> {
-    // Map opportunity to broker activity
-    const brokers = await storage.getAllBrokers();
-    
-    // For now, assign to random broker (in production, map by GHL user)
-    const randomBroker = brokers[Math.floor(Math.random() * brokers.length)];
-    if (!randomBroker) {
-      console.warn("[GHL Sync] No brokers available to assign opportunity");
+    // Find the broker to assign this activity to
+    let brokerId: string | null = null;
+    let brokerName = "Sin asignar";
+
+    // Strategy 1: Find the lead by GHL contactId and use its assigned broker
+    if (opp.contactId) {
+      const leads = await storage.getAllLeads();
+      // Match by ghlContactId (the GHL contact ID stored in our leads table)
+      const associatedLead = leads.find(l => l.ghlContactId === opp.contactId);
+      
+      if (associatedLead?.assignedTo) {
+        brokerId = associatedLead.assignedTo;
+        const broker = await storage.getBroker(brokerId);
+        brokerName = broker?.name || "Broker";
+        console.log(`[GHL Sync] Found lead ${associatedLead.name} (GHL: ${opp.contactId}) assigned to broker ${brokerName}`);
+      } else if (associatedLead) {
+        console.warn(`[GHL Sync] Lead ${associatedLead.name} (GHL: ${opp.contactId}) has no assigned broker`);
+      } else {
+        console.warn(`[GHL Sync] No lead found with GHL contactId: ${opp.contactId}`);
+      }
+    }
+
+    // Strategy 2: Try to find a broker by GHL user ID if opportunity has assignedTo
+    if (!brokerId && (opp as any).assignedTo) {
+      const ghlUserId = (opp as any).assignedTo;
+      const brokers = await storage.getAllBrokers();
+      const mappedBroker = brokers.find(b => b.ghlId === ghlUserId);
+      
+      if (mappedBroker) {
+        brokerId = mappedBroker.id;
+        brokerName = mappedBroker.name;
+        console.log(`[GHL Sync] Mapped GHL user ${ghlUserId} to broker ${brokerName}`);
+      }
+    }
+
+    // If no broker found, skip this activity (don't assign randomly!)
+    if (!brokerId) {
+      console.warn(`[GHL Sync] Skipping opportunity "${opp.name}" - no broker assignment found. Lead not assigned or GHL user not mapped.`);
       return;
     }
 
     // Determine activity type based on opportunity status
-    let activityType = "Presentación Virtual";
-    let pointsAwarded = 10;
+    let activityType = "presentacion_virtual";
+    let pointsAwarded = 3; // Default for virtual presentations
 
     if (opp.status === "won" || opp.status === "closed_won") {
-      activityType = "Venta Propia";
+      activityType = "venta_propia";
       pointsAwarded = 10;
     } else if (opp.status === "open" && opp.monetaryValue) {
-      activityType = "Apartado";
+      activityType = "apartado";
       pointsAwarded = 10;
     }
 
-    // Create activity
+    // Find the local lead ID for proper linking
+    let localLeadId: string | null = null;
+    if (opp.contactId) {
+      const leads = await storage.getAllLeads();
+      const lead = leads.find(l => l.ghlContactId === opp.contactId);
+      if (lead) {
+        localLeadId = lead.id;
+      }
+    }
+
+    // Check if this specific activity type already exists for this opportunity (allow stage transitions)
+    const existingActivities = await storage.getAllActivities();
+    const exists = existingActivities.some(a => 
+      a.description.includes(`(de GHL)`) && 
+      a.description.includes(opp.name) &&
+      a.brokerId === brokerId &&
+      a.activityType === activityType // Only skip if same activity type exists
+    );
+
+    if (exists) {
+      console.log(`[GHL Sync] Activity "${activityType}" for "${opp.name}" already exists for broker ${brokerName}, skipping`);
+      return;
+    }
+
+    // Create activity with the correct broker and local lead ID
     await storage.createActivity({
-      brokerId: randomBroker.id,
+      brokerId,
       activityType,
       pointsAwarded,
-      leadId: opp.contactId || null,
-      description: `${activityType} - ${opp.name} (de GHL)`,
+      leadId: localLeadId, // Use local lead UUID, not GHL contact ID
+      description: `${activityType === 'presentacion_virtual' ? 'Presentación Virtual' : activityType === 'apartado' ? 'Apartado' : 'Venta Propia'} - ${opp.name} (de GHL)`,
     });
+
+    console.log(`[GHL Sync] Created activity "${activityType}" for "${opp.name}" assigned to ${brokerName}`);
   }
 
   getLastSyncTime(): Date | null {
