@@ -38,7 +38,12 @@ export function authMiddleware(req: Request, res: Response, next: NextFunction) 
     const user = getSession(sessionId);
     if (user) {
       req.sessionUser = user;
+      console.log(`[Auth] Session found for ${user.email}`);
+    } else {
+      console.warn(`[Auth] Session ID provided but not found: ${sessionId.substring(0, 10)}...`);
     }
+  } else {
+    console.warn(`[Auth] No session ID in cookie. Cookie: ${cookie.substring(0, 50)}...`);
   }
 
   next();

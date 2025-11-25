@@ -241,20 +241,39 @@ export class GHLMCPClient {
       return [];
     }
 
-    // Extract contacts from nested SSE response
+    // Extract contacts from nested SSE response (3 levels of nesting)
     let contacts: GHLContact[] = [];
     try {
       const data = result.data;
       
-      // Handle the nested SSE format where data comes in content array
+      // Level 1: SSE has content array
       if (data?.content && Array.isArray(data.content)) {
         for (const item of data.content) {
           if (item.type === "text" && typeof item.text === "string") {
             try {
-              const parsed = JSON.parse(item.text);
-              if (parsed.data?.contacts && Array.isArray(parsed.data.contacts)) {
-                contacts = parsed.data.contacts;
-                console.log(`[GHL MCP] Extracted ${contacts.length} contacts from SSE`);
+              // Level 2: Parse the text which contains JSON
+              const level2 = JSON.parse(item.text);
+              
+              // Level 3: Check if level2 also has content with another text layer
+              if (level2?.content && Array.isArray(level2.content)) {
+                for (const level2Item of level2.content) {
+                  if (level2Item.type === "text" && typeof level2Item.text === "string") {
+                    try {
+                      // Level 3: Parse the innermost text
+                      const level3 = JSON.parse(level2Item.text);
+                      if (level3?.data?.contacts && Array.isArray(level3.data.contacts)) {
+                        contacts = level3.data.contacts;
+                        console.log(`[GHL MCP] Extracted ${contacts.length} contacts from SSE (3-level nesting)`);
+                        break;
+                      }
+                    } catch (e3) {}
+                  }
+                }
+                if (contacts.length > 0) break;
+              } else if (level2?.data?.contacts && Array.isArray(level2.data.contacts)) {
+                // Direct data at level 2
+                contacts = level2.data.contacts;
+                console.log(`[GHL MCP] Extracted ${contacts.length} contacts from SSE (2-level nesting)`);
                 break;
               }
             } catch (e) {
@@ -263,13 +282,16 @@ export class GHLMCPClient {
           }
         }
       } else if (data?.contacts && Array.isArray(data.contacts)) {
-        // Direct format
+        // Direct format at level 1
         contacts = data.contacts;
       }
     } catch (e) {
       console.error("[GHL MCP] Error extracting contacts:", e);
     }
 
+    if (contacts.length === 0) {
+      console.warn("[GHL MCP] No contacts found after parsing all nesting levels");
+    }
     return contacts;
   }
 
@@ -335,20 +357,34 @@ export class GHLMCPClient {
       return [];
     }
 
-    // Extract opportunities from nested SSE response
+    // Extract opportunities from nested SSE response (3 levels of nesting)
     let opportunities: GHLOpportunity[] = [];
     try {
       const data = result.data;
 
-      // Handle the nested SSE format where data comes in content array
       if (data?.content && Array.isArray(data.content)) {
         for (const item of data.content) {
           if (item.type === "text" && typeof item.text === "string") {
             try {
-              const parsed = JSON.parse(item.text);
-              if (parsed.data?.opportunities && Array.isArray(parsed.data.opportunities)) {
-                opportunities = parsed.data.opportunities;
-                console.log(`[GHL MCP] Extracted ${opportunities.length} opportunities from SSE`);
+              const level2 = JSON.parse(item.text);
+              
+              if (level2?.content && Array.isArray(level2.content)) {
+                for (const level2Item of level2.content) {
+                  if (level2Item.type === "text" && typeof level2Item.text === "string") {
+                    try {
+                      const level3 = JSON.parse(level2Item.text);
+                      if (level3?.data?.opportunities && Array.isArray(level3.data.opportunities)) {
+                        opportunities = level3.data.opportunities;
+                        console.log(`[GHL MCP] Extracted ${opportunities.length} opportunities from SSE (3-level nesting)`);
+                        break;
+                      }
+                    } catch (e3) {}
+                  }
+                }
+                if (opportunities.length > 0) break;
+              } else if (level2?.data?.opportunities && Array.isArray(level2.data.opportunities)) {
+                opportunities = level2.data.opportunities;
+                console.log(`[GHL MCP] Extracted ${opportunities.length} opportunities from SSE (2-level nesting)`);
                 break;
               }
             } catch (e) {
@@ -357,7 +393,6 @@ export class GHLMCPClient {
           }
         }
       } else if (data?.opportunities && Array.isArray(data.opportunities)) {
-        // Direct format
         opportunities = data.opportunities;
       }
     } catch (e) {

@@ -61,7 +61,13 @@ export async function registerRoutes(app: Express): Promise<Server> {
         brokerId: user.brokerId || undefined,
       });
 
-      res.setHeader("Set-Cookie", `sessionId=${sessionId}; Path=/; HttpOnly; SameSite=Lax; Max-Age=604800`);
+      // Set cookie with credentials - use Secure for production
+      const isProduction = process.env.NODE_ENV === "production";
+      res.setHeader(
+        "Set-Cookie",
+        `sessionId=${sessionId}; Path=/; HttpOnly; SameSite=Lax; Max-Age=604800${isProduction ? "; Secure" : ""}`
+      );
+      console.log(`[Auth] Login successful for ${email}, sessionId: ${sessionId.substring(0, 10)}...`);
       res.json({ success: true, user });
     } catch (error) {
       console.error("Error logging in:", error);
@@ -88,6 +94,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
   });
 
   app.get("/api/auth/me", requireAuth, (req, res) => {
+    console.log(`[Auth] /api/auth/me - User: ${req.sessionUser?.email}`);
     res.json(req.sessionUser || null);
   });
 
