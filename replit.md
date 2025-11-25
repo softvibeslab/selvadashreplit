@@ -163,12 +163,12 @@ Points awarded for broker activities per official documentation:
 - `GET /api/validation/reconcile` - Compare local DB vs GHL, detect discrepancies
 
 ## Seed Data
-**Brokers** (5):
-- Mafer González - 137 pts
-- Mariano Torres - 112 pts
-- Pablo Méndez - 102 pts
-- Jaquelite Ruiz - 69 pts
-- Raquel Sánchez - 63 pts
+**Brokers** (5) - Updated with GHL IDs:
+- Jaqueline Selvadentro (crodriguez@selvadentrotulum.com) - GHL: vWerQ2MELDsCSFFKxkJQ
+- Mafer Cienfuegos (mcienfuegos@selvadentrotulum.com) - GHL: jVFCuWoAZEFJ7x85sJTz
+- Mariano Molina (mmolina@selvadentrotulum.com) - GHL: NbVUWwCOFUA5phlcZpGm
+- Pablo Saracho (psaracho@selvadentrotulum.com) - GHL: JWkZYNaQyKuRfPEnBeiC
+- Raquel Sánchez (legacy, no GHL ID)
 
 **Leads** (7):
 - Carlos Rodríguez (Facebook, 92% intent, $350k budget)
