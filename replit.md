@@ -158,22 +158,35 @@ Points awarded for broker activities:
 - `npm run dev` - Start development server (Vite + Express)
 - Workflow: "Start application" (auto-configured)
 
-## Recent Changes (November 23, 2025 - Latest Update)
+## Recent Changes (November 25, 2025 - Latest Update)
 
 ### Database Migration ✅
 - Migrated from in-memory storage to PostgreSQL with Drizzle ORM
-- Created tables: brokers, leads, activities
+- Created tables: brokers, leads, activities, **ai_cache**
 - Implemented DatabaseStorage class with full CRUD operations
 - Auto-seeding on first run (5 brokers, 7 leads, ~40 activities)
 - **BUG FIX**: Aligned activity types to snake_case format (presentacion_virtual, apartado, venta_propia, etc.) - breakdown chart now working correctly
 
-### GoHighLevel Integration 🔄
+### GoHighLevel Integration ✅
 - **Infrastructure Complete**: Comprehensive GHL MCP client with JSON-RPC 2.0 protocol
 - **21 Tools Available**: Contacts, opportunities, conversations, calendar, payments, workflows, etc.
 - **Sync Service**: Bidirectional mapping ready (Contacts→Leads, Opportunities→Sales, Calendar→Activities)
 - **Dashboard UI**: Sync button with loading states, last sync timestamp, live GHL status badge
 - **System Health**: Real-time connection monitoring with query invalidation
-- **LIMITATION**: MCP server returns SSE format - requires SSE parser for real data flow
+- **SSE Parser WORKING**: Successfully parsing 3-level nested SSE responses from GHL MCP (20 contacts, 20 opportunities syncing)
+
+### AI Orchestration System ✅ **NEW**
+- **Claude Integration**: Anthropic Claude Sonnet 4 via Replit AI Integrations (no API key required)
+- **Tool Registry**: Complete mapping of all 21 GHL MCP tools with descriptions and examples
+- **AI Orchestrator**: `/api/ai/query` endpoint processes natural language queries in Spanish
+- **Intelligent Tool Selection**: Claude analyzes queries and decides which MCP tools to call
+- **Semantic Cache**: PostgreSQL-backed cache with smart invalidation
+  - Stores: queryHash, toolsCalled (JSONB), rawData (JSONB), aiSummary, relatedEntityIds
+  - Cache types: script, analytics, report, general
+  - TTL: 24 hours with LRU-style access tracking
+  - Invalidation: Automatic on GHL sync (invalidates all or specific entity IDs)
+- **Pattern Analysis**: Extracts contact/opportunity IDs from tool results for targeted cache invalidation
+- **Cross-Module Reuse**: Cached AI insights available for scripts, reports, and dashboard analytics
 
 ### Testing ✅
 - End-to-end tests passing for all dashboard components
@@ -181,11 +194,13 @@ Points awarded for broker activities:
 - Breakdown chart verified (presentations:2, apartados:2, ventas:working)
 - Sync button functional with proper loading states and toast notifications
 - SystemHealth widget refreshes correctly after sync attempts
+- GHL sync successfully invalidates AI cache
 
 ## Next Phase (Immediate Priority)
-1. **SSE Parser Implementation** (CRITICAL) - Enables real GHL data synchronization
-2. Full Vapi AI browser-based softphone
-3. n8n workflow visualization
-4. Financial reports module
-5. Advanced analytics and projections
-6. Broker profile management with daily plans
+1. **Frontend AI Chat Interface** - Query box in dashboard for natural language questions
+2. **Enhanced Script Generation** - Use Claude + GHL context (conversations, tasks, opportunities) for personalized scripts
+3. Full Vapi AI browser-based softphone
+4. n8n workflow visualization
+5. Financial reports module with AI-powered insights
+6. Advanced analytics and projections
+7. Broker profile management with daily plans

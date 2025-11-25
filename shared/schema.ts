@@ -1,5 +1,5 @@
 import { sql } from "drizzle-orm";
-import { pgTable, text, varchar, integer, timestamp, real } from "drizzle-orm/pg-core";
+import { pgTable, text, varchar, integer, timestamp, real, jsonb } from "drizzle-orm/pg-core";
 import { createInsertSchema } from "drizzle-zod";
 import { z } from "zod";
 
@@ -164,3 +164,25 @@ export const callHistory = pgTable("call_history", {
 export const insertCallHistorySchema = createInsertSchema(callHistory).omit({ id: true, createdAt: true });
 export type InsertCallHistory = z.infer<typeof insertCallHistorySchema>;
 export type CallHistory = typeof callHistory.$inferSelect;
+
+// AI Cache Schema - Semantic cache for AI-processed queries
+export const aiCache = pgTable("ai_cache", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  queryHash: text("query_hash").notNull().unique(), // Hash of normalized query
+  originalQuery: text("original_query").notNull(), // User's original question
+  cacheType: text("cache_type").notNull(), // "script" | "analytics" | "report" | "general"
+  toolsCalled: jsonb("tools_called").notNull(), // Structured array of MCP tools used
+  rawData: jsonb("raw_data").notNull(), // Structured tool responses
+  aiSummary: text("ai_summary").notNull(), // Claude's processed/simplified answer
+  relatedContactIds: jsonb("related_contact_ids"), // Array of GHL contact IDs for smart invalidation
+  relatedOpportunityIds: jsonb("related_opportunity_ids"), // Array of GHL opportunity IDs
+  conversationContext: text("conversation_context"), // Optional conversation history
+  expiresAt: timestamp("expires_at"), // Cache invalidation timestamp
+  createdAt: timestamp("created_at").notNull().default(sql`now()`),
+  lastAccessedAt: timestamp("last_accessed_at").notNull().default(sql`now()`),
+  accessCount: integer("access_count").notNull().default(1),
+});
+
+export const insertAiCacheSchema = createInsertSchema(aiCache).omit({ id: true, createdAt: true });
+export type InsertAiCache = z.infer<typeof insertAiCacheSchema>;
+export type AiCache = typeof aiCache.$inferSelect;

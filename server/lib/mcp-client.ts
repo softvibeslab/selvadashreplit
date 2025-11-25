@@ -545,6 +545,11 @@ export class GHLMCPClient {
     const result = await this.callTool("contacts_get-all-tasks", { contactId });
     return result.success ? (result.data?.tasks || []) : [];
   }
+
+  // Public method for AI orchestrator to call any tool
+  async executeTool(toolName: string, params: Record<string, any>): Promise<MCPResponse> {
+    return this.callTool(toolName, params);
+  }
 }
 
 // Initialize GHL client with environment variables

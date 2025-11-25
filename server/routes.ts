@@ -7,6 +7,7 @@ import { ghlClient } from "./lib/mcp-client";
 import { ghlSyncService } from "./lib/ghl-sync";
 import { seedDatabase } from "./lib/seed";
 import { authMiddleware, requireAuth, createSession, destroySession, getSession } from "./lib/auth";
+import { processAIQuery, invalidateCacheForEntities } from "./lib/ai-orchestrator";
 import type { DashboardStats, LeaderboardEntry, PointsBreakdown, SystemHealth, Broker } from "@shared/schema";
 
 export async function registerRoutes(app: Express): Promise<Server> {
@@ -315,17 +316,52 @@ export async function registerRoutes(app: Express): Promise<Server> {
   });
 
   // Manual GHL Sync Endpoint
-  app.post("/api/ghl/sync", async (req, res) => {
+  app.post("/api/ghl/sync", requireAuth, async (req, res) => {
     try {
       if (!ghlClient) {
         return res.status(503).json({ error: "GHL client not available - check credentials" });
       }
 
+      console.log(`[GHL Sync] Manual sync triggered by ${req.sessionUser?.email}`);
       const result = await ghlSyncService.syncAll();
+      console.log(`[GHL Sync] Manual sync completed: ${result.contactsSynced} contacts, ${result.opportunitiesSynced} opportunities`);
+      
+      // Invalidate AI cache after sync
+      await invalidateCacheForEntities({ invalidateAll: true });
+      
       res.json(result);
     } catch (error) {
       console.error("Error syncing with GHL:", error);
       res.status(500).json({ error: "Failed to sync with GHL" });
+    }
+  });
+
+  // AI Query Endpoint - Natural language queries orchestrated by Claude
+  app.post("/api/ai/query", requireAuth, async (req, res) => {
+    try {
+      const { query, cacheType, conversationContext, bypassCache } = req.body;
+
+      if (!query || typeof query !== "string") {
+        return res.status(400).json({ error: "Query is required and must be a string" });
+      }
+
+      console.log(`[AI Query] Processing query from ${req.sessionUser?.email}: ${query}`);
+
+      const result = await processAIQuery({
+        query,
+        userId: req.sessionUser?.id,
+        cacheType: cacheType || "general",
+        conversationContext,
+        bypassCache: bypassCache || false,
+      });
+
+      res.json(result);
+    } catch (error) {
+      console.error("Error processing AI query:", error);
+      res.status(500).json({ 
+        error: "Failed to process AI query",
+        details: error instanceof Error ? error.message : "Unknown error",
+      });
     }
   });
 
