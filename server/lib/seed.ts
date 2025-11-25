@@ -1,22 +1,8 @@
 // Database seeding for initial data
 import { storage } from "../storage";
+import { getPointsForActivity, ACTIVITY_TYPES } from "../../shared/points-config";
 
 let usersSeedDone = false;
-
-function calculateActivityPoints(activityType: string): number {
-  const points: Record<string, number> = {
-    "zoom_broker": 1,
-    "zoom_inmobiliarias": 2,
-    "zoom_cliente": 3,
-    "visita_fisica_broker": 3,
-    "visita_fisica_cliente": 5,
-    "presentacion_virtual": 10,
-    "apartado": 10,
-    "venta_propia": 10,
-    "venta_compartida": 5,
-  };
-  return points[activityType] || 0;
-}
 
 export async function seedDatabase() {
   try {
@@ -85,33 +71,53 @@ export async function seedDatabase() {
 
     console.log(`[Seed] Created ${brokers.length} brokers`);
 
-    // Create sample activities for each broker
-    const activityTypes = [
-      { type: "zoom_broker", count: 5 },
-      { type: "zoom_inmobiliarias", count: 3 },
-      { type: "zoom_cliente", count: 4 },
-      { type: "visita_fisica_broker", count: 2 },
-      { type: "visita_fisica_cliente", count: 2 },
-      { type: "presentacion_virtual", count: 2 },
-      { type: "apartado", count: 3 },
-      { type: "venta_propia", count: 1 },
-      { type: "venta_compartida", count: 1 },
+    // Create sample activities for each broker using official points config
+    // Activity types aligned with documentation:
+    // - Interacción Remota: zoom_broker(1), eventos_broker(1), zoom_inmobiliarias(2), zoom_cliente(3)
+    // - Interacción Física: fisica_broker(3), fisica_inmobiliarias(4), fisica_cliente(5)
+    // - Compromiso: apartado(10)
+    // - Cierre: venta_compartida(5), venta_propia(10)
+    const activityTypesToSeed = [
+      { type: "zoom_broker", weight: 3 },        // 1 pt - Low value, more frequent
+      { type: "eventos_broker", weight: 2 },     // 1 pt - Events
+      { type: "zoom_inmobiliarias", weight: 2 }, // 2 pts - Agency zooms
+      { type: "zoom_cliente", weight: 3 },       // 3 pts - Client zooms
+      { type: "fisica_broker", weight: 1 },      // 3 pts - Physical broker visits
+      { type: "fisica_inmobiliarias", weight: 1 }, // 4 pts - Physical agency visits
+      { type: "fisica_cliente", weight: 2 },     // 5 pts - High value client visits
+      { type: "apartado", weight: 1 },           // 10 pts - Reservations
+      { type: "venta_compartida", weight: 1 },   // 5 pts - Shared sales
+      { type: "venta_propia", weight: 1 },       // 10 pts - Own sales
     ];
+
+    // Create weighted array for random selection
+    const weightedTypes: string[] = [];
+    activityTypesToSeed.forEach(({ type, weight }) => {
+      for (let i = 0; i < weight; i++) {
+        weightedTypes.push(type);
+      }
+    });
 
     let totalActivities = 0;
     for (const broker of brokers) {
-      const brokerActivityCount = Math.floor(Math.random() * 5) + 5; // 5-10 activities per broker
+      const brokerActivityCount = Math.floor(Math.random() * 6) + 6; // 6-12 activities per broker
       
       for (let i = 0; i < brokerActivityCount; i++) {
-        const activityType = activityTypes[Math.floor(Math.random() * activityTypes.length)];
-        const pointsAwarded = calculateActivityPoints(activityType.type);
+        const activityType = weightedTypes[Math.floor(Math.random() * weightedTypes.length)];
+        const config = ACTIVITY_TYPES[activityType];
+        const pointsAwarded = getPointsForActivity(activityType);
+        
+        // Generate a realistic timestamp within the last 30 days
+        const daysAgo = Math.floor(Math.random() * 30);
+        const hoursAgo = Math.floor(Math.random() * 24);
+        const activityDate = new Date(Date.now() - (daysAgo * 86400000) - (hoursAgo * 3600000));
         
         await storage.createActivity({
           brokerId: broker.id,
-          activityType: activityType.type,
+          activityType: activityType,
           pointsAwarded,
           leadId: null,
-          description: `${activityType.type} - Demo`,
+          description: config?.labelEs || activityType,
         });
         totalActivities++;
       }

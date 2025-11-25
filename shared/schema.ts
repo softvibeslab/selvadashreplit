@@ -109,11 +109,48 @@ export interface LeaderboardEntry {
   rank: number;
 }
 
-// Points Breakdown Type
+// Points Breakdown Type (Legacy - for dashboard chart)
 export interface PointsBreakdown {
   presentations: number;
   apartados: number;
   ventas: number;
+}
+
+// Detailed Points Breakdown by Category
+export interface PointsBreakdownByCategory {
+  remote: { count: number; points: number; activities: string[] };
+  physical: { count: number; points: number; activities: string[] };
+  commitment: { count: number; points: number; activities: string[] };
+  close: { count: number; points: number; activities: string[] };
+  total: number;
+}
+
+// Activity Type Breakdown for detailed view
+export interface ActivityTypeBreakdown {
+  type: string;
+  label: string;
+  category: string;
+  count: number;
+  pointsPerUnit: number;
+  totalPoints: number;
+}
+
+// Broker Statistics Response
+export interface BrokerStats {
+  broker: Broker;
+  totalPoints: number;
+  rank: number;
+  totalActivities: number;
+  monthlyGoalProgress: number; // percentage 0-100
+  breakdownByCategory: PointsBreakdownByCategory;
+  breakdownByType: ActivityTypeBreakdown[];
+  recentActivities: Activity[];
+  comparisonToTeam: {
+    averagePoints: number;
+    percentile: number;
+    aboveAverage: boolean;
+  };
+  aiSuggestions?: string[];
 }
 
 // Daily Plans Schema - Broker daily planning and goals
@@ -164,6 +201,25 @@ export const callHistory = pgTable("call_history", {
 export const insertCallHistorySchema = createInsertSchema(callHistory).omit({ id: true, createdAt: true });
 export type InsertCallHistory = z.infer<typeof insertCallHistorySchema>;
 export type CallHistory = typeof callHistory.$inferSelect;
+
+// Sync Logs Schema - Track GHL synchronization history
+export const syncLogs = pgTable("sync_logs", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  syncType: text("sync_type").notNull(), // "full" | "contacts" | "opportunities" | "calendar"
+  status: text("status").notNull(), // "started" | "completed" | "failed"
+  contactsSynced: integer("contacts_synced").default(0),
+  opportunitiesSynced: integer("opportunities_synced").default(0),
+  activitiesSynced: integer("activities_synced").default(0),
+  errors: jsonb("errors"), // Array of error messages
+  duration: integer("duration"), // Duration in milliseconds
+  triggeredBy: varchar("triggered_by"), // User ID who triggered sync
+  startedAt: timestamp("started_at").notNull().default(sql`now()`),
+  completedAt: timestamp("completed_at"),
+});
+
+export const insertSyncLogSchema = createInsertSchema(syncLogs).omit({ id: true });
+export type InsertSyncLog = z.infer<typeof insertSyncLogSchema>;
+export type SyncLog = typeof syncLogs.$inferSelect;
 
 // AI Cache Schema - Semantic cache for AI-processed queries
 export const aiCache = pgTable("ai_cache", {

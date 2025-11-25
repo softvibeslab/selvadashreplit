@@ -6,9 +6,10 @@ import { generateSalesScript } from "./lib/openai";
 import { ghlClient } from "./lib/mcp-client";
 import { ghlSyncService } from "./lib/ghl-sync";
 import { seedDatabase } from "./lib/seed";
-import { authMiddleware, requireAuth, createSession, destroySession, getSession } from "./lib/auth";
+import { authMiddleware, requireAuth, requireAdmin, createSession, destroySession, getSession } from "./lib/auth";
 import { processAIQuery, invalidateCacheForEntities } from "./lib/ai-orchestrator";
-import type { DashboardStats, LeaderboardEntry, PointsBreakdown, SystemHealth, Broker } from "@shared/schema";
+import type { DashboardStats, LeaderboardEntry, PointsBreakdown, SystemHealth, Broker, BrokerStats, Activity } from "@shared/schema";
+import { calculatePointsBreakdown, calculateDetailedBreakdown, ACTIVITY_TYPES, getPointsForActivity } from "../shared/points-config";
 
 export async function registerRoutes(app: Express): Promise<Server> {
   const httpServer = createServer(app);
@@ -362,6 +363,395 @@ export async function registerRoutes(app: Express): Promise<Server> {
         error: "Failed to process AI query",
         details: error instanceof Error ? error.message : "Unknown error",
       });
+    }
+  });
+
+  // Broker Stats Endpoint - Detailed statistics for a single broker
+  app.get("/api/brokers/:id/stats", requireAuth, async (req, res) => {
+    try {
+      const { id } = req.params;
+      
+      // Get the broker
+      const broker = await storage.getBroker(id);
+      if (!broker) {
+        return res.status(404).json({ error: "Broker not found" });
+      }
+
+      // Get all brokers for comparison
+      const allBrokers = await storage.getAllBrokers();
+      const allActivities = await storage.getAllActivities();
+
+      // Get activities for this broker, sorted by date (most recent first)
+      const brokerActivities = allActivities
+        .filter(a => a.brokerId === id)
+        .sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
+      
+      // Calculate points using the centralized config (recalculate to ensure consistency)
+      const totalPoints = brokerActivities.reduce((sum, a) => {
+        // Use stored points if available and valid, otherwise recalculate from config
+        const configPoints = getPointsForActivity(a.activityType);
+        return sum + (a.pointsAwarded > 0 ? a.pointsAwarded : configPoints);
+      }, 0);
+      
+      // Calculate breakdown by category and type
+      const breakdownByCategory = calculatePointsBreakdown(brokerActivities);
+      const breakdownByType = calculateDetailedBreakdown(brokerActivities);
+
+      // Calculate rank among all brokers
+      const brokerPointsMap = new Map<string, number>();
+      allActivities.forEach(activity => {
+        const configPoints = getPointsForActivity(activity.activityType);
+        const points = activity.pointsAwarded > 0 ? activity.pointsAwarded : configPoints;
+        const current = brokerPointsMap.get(activity.brokerId) || 0;
+        brokerPointsMap.set(activity.brokerId, current + points);
+      });
+
+      const sortedPoints = Array.from(brokerPointsMap.entries())
+        .sort((a, b) => b[1] - a[1]);
+      const rank = sortedPoints.findIndex(([brokerId]) => brokerId === id) + 1;
+
+      // Calculate team comparison
+      const allPoints = Array.from(brokerPointsMap.values());
+      const averagePoints = allPoints.length > 0 
+        ? allPoints.reduce((a, b) => a + b, 0) / allPoints.length 
+        : 0;
+      const percentile = allPoints.length > 0
+        ? (allPoints.filter(p => p < totalPoints).length / allPoints.length) * 100
+        : 50;
+
+      // Get recent activities (last 10, already sorted by date)
+      const recentActivities = brokerActivities.slice(0, 10);
+
+      const stats: BrokerStats = {
+        broker,
+        totalPoints,
+        rank,
+        totalActivities: brokerActivities.length,
+        monthlyGoalProgress: Math.min(100, (totalPoints / broker.monthlyGoalPoints) * 100),
+        breakdownByCategory,
+        breakdownByType,
+        recentActivities,
+        comparisonToTeam: {
+          averagePoints: Math.round(averagePoints),
+          percentile: Math.round(percentile),
+          aboveAverage: totalPoints > averagePoints,
+        },
+      };
+
+      res.json(stats);
+    } catch (error) {
+      console.error("Error getting broker stats:", error);
+      res.status(500).json({ error: "Failed to get broker stats" });
+    }
+  });
+
+  // AI Suggestions for Broker Improvement
+  app.get("/api/brokers/:id/ai-suggestions", requireAuth, async (req, res) => {
+    try {
+      const { id } = req.params;
+      
+      // Get broker and their activities
+      const broker = await storage.getBroker(id);
+      if (!broker) {
+        return res.status(404).json({ error: "Broker not found" });
+      }
+
+      const brokerActivities = await storage.getActivitiesByBroker(id);
+      const allActivities = await storage.getAllActivities();
+      const allBrokers = await storage.getAllBrokers();
+
+      // Prepare data for AI analysis
+      const activityCounts: Record<string, number> = {};
+      brokerActivities.forEach(a => {
+        activityCounts[a.activityType] = (activityCounts[a.activityType] || 0) + 1;
+      });
+
+      const totalPoints = brokerActivities.reduce((sum, a) => sum + a.pointsAwarded, 0);
+      const goalProgress = (totalPoints / broker.monthlyGoalPoints) * 100;
+
+      // Calculate team averages for comparison
+      const teamAverages: Record<string, number> = {};
+      const brokerCounts = allBrokers.length;
+      allActivities.forEach(a => {
+        teamAverages[a.activityType] = (teamAverages[a.activityType] || 0) + 1;
+      });
+      Object.keys(teamAverages).forEach(key => {
+        teamAverages[key] = teamAverages[key] / brokerCounts;
+      });
+
+      // Use AI to generate personalized suggestions
+      // Safe access to ACTIVITY_TYPES with fallback for unknown types
+      const getActivityLabel = (type: string): string => {
+        const config = ACTIVITY_TYPES[type];
+        return config?.labelEs || type.replace(/_/g, ' ');
+      };
+      const getActivityPoints = (type: string): number => {
+        const config = ACTIVITY_TYPES[type];
+        return config?.points || 0;
+      };
+
+      const query = `Analiza el desempeño de ${broker.name} y genera 3-5 sugerencias específicas y accionables para mejorar.
+
+DATOS DEL BROKER:
+- Nombre: ${broker.name}
+- Puntos actuales: ${totalPoints}
+- Meta mensual: ${broker.monthlyGoalPoints}
+- Progreso: ${goalProgress.toFixed(1)}%
+- Total actividades: ${brokerActivities.length}
+
+DESGLOSE DE ACTIVIDADES:
+${Object.entries(activityCounts).map(([type, count]) => {
+  return `- ${getActivityLabel(type)}: ${count} (${getActivityPoints(type) * count} pts)`;
+}).join('\n')}
+
+COMPARACIÓN CON EQUIPO (promedios):
+${Object.entries(teamAverages).map(([type, avg]) => {
+  const brokerCount = activityCounts[type] || 0;
+  const diff = brokerCount - avg;
+  return `- ${getActivityLabel(type)}: Broker ${brokerCount} vs Promedio ${avg.toFixed(1)} (${diff > 0 ? '+' : ''}${diff.toFixed(1)})`;
+}).join('\n')}
+
+TABLA DE PUNTOS (para contexto):
+- Zoom Broker: 1 pt, Eventos Broker: 1 pt
+- Zoom Inmobiliarias: 2 pts, Zoom Cliente: 3 pts
+- Física Broker: 3 pts, Física Inmobiliarias: 4 pts, Física Cliente: 5 pts
+- Apartado: 10 pts, Venta Compartida: 5 pts, Venta Propia: 10 pts
+
+Genera sugerencias específicas considerando:
+1. Actividades de alto valor que debería hacer más
+2. Si está cerca de la meta o muy lejos
+3. Comparación con el equipo
+4. Oportunidades de mejora realistas
+
+Responde SOLO con un JSON array de strings con las sugerencias en español:`;
+
+      const result = await processAIQuery({
+        query,
+        userId: req.sessionUser?.id,
+        cacheType: "analytics",
+        bypassCache: false,
+      });
+
+      // Parse suggestions from AI response
+      let suggestions: string[] = [];
+      try {
+        // Try to extract JSON array from response
+        const jsonMatch = result.answer.match(/\[[\s\S]*?\]/);
+        if (jsonMatch) {
+          suggestions = JSON.parse(jsonMatch[0]);
+        } else {
+          // Fall back to extracting bullet points
+          suggestions = result.answer
+            .split('\n')
+            .filter(line => line.trim().startsWith('-') || line.trim().match(/^\d+\./))
+            .map(line => line.replace(/^[-\d.]+\s*/, '').trim())
+            .filter(s => s.length > 10);
+        }
+      } catch (e) {
+        console.warn("[AI Suggestions] Failed to parse AI response, using fallback");
+        suggestions = [
+          "Incrementa las visitas físicas con clientes finales (5 pts cada una)",
+          "Enfócate en actividades de alto valor como apartados (10 pts)",
+          "Balancea tu tiempo entre networking y cierres",
+        ];
+      }
+
+      res.json({
+        brokerId: id,
+        brokerName: broker.name,
+        suggestions,
+        fromCache: result.fromCache,
+        analysisDate: new Date().toISOString(),
+      });
+    } catch (error) {
+      console.error("Error generating AI suggestions:", error);
+      res.status(500).json({ error: "Failed to generate AI suggestions" });
+    }
+  });
+
+  // All Brokers Endpoint
+  app.get("/api/brokers", requireAuth, async (req, res) => {
+    try {
+      const brokers = await storage.getAllBrokers();
+      res.json(brokers);
+    } catch (error) {
+      console.error("Error getting brokers:", error);
+      res.status(500).json({ error: "Failed to get brokers" });
+    }
+  });
+
+  // Data Validation / Reconciliation Endpoint - Admin Only
+  app.get("/api/validation/reconcile", requireAdmin, async (req, res) => {
+    try {
+      const discrepancies: Array<{
+        entity: string;
+        field: string;
+        localValue: any;
+        ghlValue: any;
+        severity: "warning" | "error";
+        suggestion: string;
+      }> = [];
+
+      // Get local data
+      const localLeads = await storage.getAllLeads();
+      const localBrokers = await storage.getAllBrokers();
+      const localActivities = await storage.getAllActivities();
+
+      // Get GHL data if connected
+      let ghlContacts: any[] = [];
+      let ghlOpportunities: any[] = [];
+
+      if (ghlClient?.isConnected) {
+        try {
+          const contactsResult = await ghlClient.executeTool("contacts_get-contacts", {
+            locationId: process.env.GHL_LOCATION_ID,
+            limit: 100,
+          });
+          if (contactsResult.success && contactsResult.data?.contacts) {
+            ghlContacts = contactsResult.data.contacts;
+          }
+
+          const oppsResult = await ghlClient.executeTool("opportunities_search-opportunity", {
+            locationId: process.env.GHL_LOCATION_ID,
+          });
+          if (oppsResult.success && oppsResult.data?.opportunities) {
+            ghlOpportunities = oppsResult.data.opportunities;
+          }
+        } catch (error) {
+          console.error("[Validation] Error fetching GHL data:", error);
+        }
+      }
+
+      // Calculate local statistics
+      const localStats = {
+        totalLeads: localLeads.length,
+        totalBrokers: localBrokers.length,
+        totalActivities: localActivities.length,
+        totalPoints: localActivities.reduce((sum, a) => sum + a.pointsAwarded, 0),
+        salesCount: localActivities.filter(a => 
+          a.activityType === "venta_propia" || a.activityType === "venta_compartida"
+        ).length,
+        apartadosCount: localActivities.filter(a => a.activityType === "apartado").length,
+      };
+
+      // Calculate GHL statistics
+      const ghlStats = {
+        totalContacts: ghlContacts.length,
+        totalOpportunities: ghlOpportunities.length,
+        wonOpportunities: ghlOpportunities.filter((o: any) => 
+          o.status === "won" || o.pipelineStageId?.toLowerCase().includes("won")
+        ).length,
+      };
+
+      // Check for discrepancies
+      
+      // 1. Check lead count vs GHL contacts
+      if (ghlStats.totalContacts > 0) {
+        const diff = Math.abs(localStats.totalLeads - ghlStats.totalContacts);
+        if (diff > 5) {
+          discrepancies.push({
+            entity: "leads",
+            field: "count",
+            localValue: localStats.totalLeads,
+            ghlValue: ghlStats.totalContacts,
+            severity: diff > 10 ? "error" : "warning",
+            suggestion: "Sincronizar leads con GHL para asegurar datos actualizados",
+          });
+        }
+      }
+
+      // 2. Check sales count vs GHL won opportunities
+      if (ghlStats.wonOpportunities > 0 || localStats.salesCount > 0) {
+        if (localStats.salesCount !== ghlStats.wonOpportunities) {
+          discrepancies.push({
+            entity: "ventas",
+            field: "count",
+            localValue: localStats.salesCount,
+            ghlValue: ghlStats.wonOpportunities,
+            severity: "error",
+            suggestion: "Las ventas registradas no coinciden con oportunidades ganadas en GHL. Revisar atribución de ventas.",
+          });
+        }
+      }
+
+      // 3. Check for leads without proper activity attribution
+      const leadsWithActivities = new Set(localActivities.map(a => a.leadId).filter(Boolean));
+      const leadsWithoutActivities = localLeads.filter(l => !leadsWithActivities.has(l.id));
+      if (leadsWithoutActivities.length > localLeads.length * 0.3) {
+        discrepancies.push({
+          entity: "leads",
+          field: "activities",
+          localValue: leadsWithoutActivities.length,
+          ghlValue: "N/A",
+          severity: "warning",
+          suggestion: `${leadsWithoutActivities.length} leads sin actividades registradas. Considerar sincronizar calendario de GHL.`,
+        });
+      }
+
+      // 4. Check broker activity distribution
+      const brokerActivityCounts = new Map<string, number>();
+      localActivities.forEach(a => {
+        brokerActivityCounts.set(a.brokerId, (brokerActivityCounts.get(a.brokerId) || 0) + 1);
+      });
+
+      const brokersWithZeroActivities = localBrokers.filter(b => !brokerActivityCounts.has(b.id));
+      if (brokersWithZeroActivities.length > 0) {
+        discrepancies.push({
+          entity: "brokers",
+          field: "activities",
+          localValue: brokersWithZeroActivities.map(b => b.name),
+          ghlValue: "N/A",
+          severity: "warning",
+          suggestion: `${brokersWithZeroActivities.length} brokers sin actividades. Verificar si están activos.`,
+        });
+      }
+
+      // 5. Check for duplicate leads (same email)
+      const emailCounts = new Map<string, number>();
+      localLeads.forEach(l => {
+        if (l.email) {
+          emailCounts.set(l.email, (emailCounts.get(l.email) || 0) + 1);
+        }
+      });
+      const duplicateEmails = Array.from(emailCounts.entries())
+        .filter(([_, count]) => count > 1)
+        .map(([email]) => email);
+
+      if (duplicateEmails.length > 0) {
+        discrepancies.push({
+          entity: "leads",
+          field: "duplicates",
+          localValue: duplicateEmails,
+          ghlValue: "N/A",
+          severity: "warning",
+          suggestion: `${duplicateEmails.length} emails duplicados encontrados. Considerar consolidar registros.`,
+        });
+      }
+
+      // Calculate health score (0-100)
+      const maxPenalty = 100;
+      let penalty = 0;
+      discrepancies.forEach(d => {
+        penalty += d.severity === "error" ? 20 : 10;
+      });
+      const healthScore = Math.max(0, maxPenalty - penalty);
+
+      res.json({
+        timestamp: new Date().toISOString(),
+        ghlConnected: ghlClient?.isConnected || false,
+        healthScore,
+        localStats,
+        ghlStats,
+        discrepancies,
+        summary: {
+          total: discrepancies.length,
+          errors: discrepancies.filter(d => d.severity === "error").length,
+          warnings: discrepancies.filter(d => d.severity === "warning").length,
+        },
+      });
+    } catch (error) {
+      console.error("Error running validation:", error);
+      res.status(500).json({ error: "Failed to run validation" });
     }
   });
 

@@ -1,7 +1,10 @@
+import { useState } from "react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Badge } from "@/components/ui/badge";
-import { Trophy, Medal, Award } from "lucide-react";
+import { Button } from "@/components/ui/button";
+import { Trophy, Medal, Award, ChevronRight } from "lucide-react";
+import { BrokerDetailModal } from "./broker-detail-modal";
 import type { LeaderboardEntry } from "@shared/schema";
 
 interface LeaderboardProps {
@@ -9,6 +12,13 @@ interface LeaderboardProps {
 }
 
 export function Leaderboard({ entries }: LeaderboardProps) {
+  const [selectedBrokerId, setSelectedBrokerId] = useState<string | null>(null);
+  const [selectedBrokerName, setSelectedBrokerName] = useState<string>("");
+
+  const handleBrokerClick = (brokerId: string, brokerName: string) => {
+    setSelectedBrokerId(brokerId);
+    setSelectedBrokerName(brokerName);
+  };
   const getRankIcon = (rank: number) => {
     if (rank === 1) return <Trophy className="w-4 h-4 text-accent" />;
     if (rank === 2) return <Medal className="w-4 h-4 text-muted-foreground" />;
@@ -36,8 +46,9 @@ export function Leaderboard({ entries }: LeaderboardProps) {
           {entries.map((entry) => (
             <div
               key={entry.broker.id}
-              className="flex items-center gap-4 p-3 rounded-lg hover-elevate border border-card-border"
+              className="flex items-center gap-4 p-3 rounded-lg hover-elevate border border-card-border cursor-pointer"
               data-testid={`leaderboard-entry-${entry.broker.id}`}
+              onClick={() => handleBrokerClick(entry.broker.id, entry.broker.name)}
             >
               <Badge
                 className={`w-8 h-8 flex items-center justify-center rounded-full ${getRankBadge(entry.rank)}`}
@@ -60,16 +71,27 @@ export function Leaderboard({ entries }: LeaderboardProps) {
                 </p>
               </div>
 
-              <div className="text-right">
-                <p className="text-2xl font-bold text-primary" data-testid={`points-${entry.broker.id}`}>
-                  {entry.totalPoints}
-                </p>
-                <p className="text-xs text-muted-foreground">puntos</p>
+              <div className="text-right flex items-center gap-2">
+                <div>
+                  <p className="text-2xl font-bold text-primary" data-testid={`points-${entry.broker.id}`}>
+                    {entry.totalPoints}
+                  </p>
+                  <p className="text-xs text-muted-foreground">puntos</p>
+                </div>
+                <ChevronRight className="w-5 h-5 text-muted-foreground" />
               </div>
             </div>
           ))}
         </div>
       </CardContent>
+
+      {/* Broker Detail Modal */}
+      <BrokerDetailModal
+        brokerId={selectedBrokerId}
+        brokerName={selectedBrokerName}
+        isOpen={selectedBrokerId !== null}
+        onClose={() => setSelectedBrokerId(null)}
+      />
     </Card>
   );
 }

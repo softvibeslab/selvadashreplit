@@ -80,17 +80,31 @@ A sophisticated real estate sales dashboard for Selva Dentro, a luxury sustainab
 
 ## Key Features
 
-### 1. Gamification System
-Points awarded for broker activities:
-- Zoom Broker: 1 pt
-- Zoom Inmobiliarias: 2 pts
-- Zoom Cliente: 3 pts
-- Visita Física Broker: 3 pts
-- Visita Física Cliente: 5 pts
-- Presentación Virtual: 10 pts
-- Apartado: 10 pts
-- Venta Propia: 10 pts
-- Venta Compartida: 5 pts
+### 1. Gamification System (Updated Nov 2025)
+Points awarded for broker activities per official documentation:
+
+**Interacción Remota:**
+- Zoom con Broker: 1 pt (networking, baja conversión)
+- Eventos Broker: 1 pt (asistencia pasiva)
+- Zoom con Inmobiliarias (+3): 2 pts (presentación a aliados)
+- Zoom con Cliente Final: 3 pts (alta prioridad)
+
+**Interacción Física:**
+- Física con Broker: 3 pts (relaciones B2B)
+- Física con Inmobiliarias (+3): 4 pts (alto nivel)
+- Física con Cliente Final: 5 pts (máximo valor no-cierre)
+
+**Compromiso:**
+- Apartado: 10 pts (reserva monetaria)
+
+**Cierre:**
+- Venta Alianza/Broker: 5 pts (compartida)
+- Venta Propia: 10 pts (cierre directo)
+
+**Lógica Estratégica:**
+- Trabajo de campo > Trabajo de escritorio
+- Puntos visibles en leaderboard = presión social positiva
+- Configuración centralizada en `shared/points-config.ts`
 
 ### 2. AI Lead Scoring
 - Intent scoring: 0-100% with color coding
@@ -133,9 +147,20 @@ Points awarded for broker activities:
 **System:**
 - `GET /api/system/health` - System status check (GHL, n8n, Vapi, Local DB)
 
-**GHL Sync (NEW):**
+**GHL Sync:**
 - `GET /api/ghl/sync/status` - Get sync status (isSyncing, lastSyncTime, isConnected)
 - `POST /api/ghl/sync` - Trigger manual GHL sync
+
+**Brokers (NEW):**
+- `GET /api/brokers` - List all brokers
+- `GET /api/brokers/:id/stats` - Detailed broker statistics with points breakdown
+- `GET /api/brokers/:id/ai-suggestions` - AI-powered improvement suggestions
+
+**AI (NEW):**
+- `POST /api/ai/query` - Natural language queries processed by Claude
+
+**Validation (NEW):**
+- `GET /api/validation/reconcile` - Compare local DB vs GHL, detect discrepancies
 
 ## Seed Data
 **Brokers** (5):
